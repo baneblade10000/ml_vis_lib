@@ -69,7 +69,7 @@ export class WNN {
  * что максимум s_k по элементам — это минимум квадрата расстояния.
  *
  * Итог по классу — норма выходов по всем окнам: sqrt(Σ_i T[i][c]²), без
- * деления на число окон. Класс тестовой точки — максимум этой нормы.
+ * деления на число окон. Класс тестовой точки — минимум этой нормы.
  *
  * @param {WNN[]} networks по одной сети на класс.
  * @param {{ p: number[] }[]} masks активные маски-окна.
@@ -109,7 +109,7 @@ export function wnnClassify(networks, masks, point) {
   }
   let predicted = 0;
   for (let c = 1; c < classes; c++) {
-    if (scores[c] > scores[predicted]) predicted = c;
+    if (scores[c] < scores[predicted]) predicted = c;
   }
   return { tensor, windowNearest, scores, predicted };
 }

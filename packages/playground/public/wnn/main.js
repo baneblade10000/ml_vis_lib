@@ -582,7 +582,7 @@ function renderDistances() {
   const norm = [...Array(state.nClasses)].map((_, c) =>
     `<span style="color:${classColor(c)};font-weight:600">Класс ${c + 1} = ${r.scores[c].toFixed(3)}</span>`
   ).join(', ');
-  html += `<div class="tensor-head">Норма выходов по окнам, √(Σ Tᵢ²) — класс по максимуму: ${norm}</div>`;
+  html += `<div class="tensor-head">Норма выходов по окнам, √(Σ Tᵢ²) — класс по минимуму: ${norm}</div>`;
   tensorBox.innerHTML = html;
 
   const pred = document.createElement('span');
