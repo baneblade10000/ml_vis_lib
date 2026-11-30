@@ -4,7 +4,7 @@
 // P_i, плоскости проекций и вектор расстояний до классов.
 // ============================================================
 import { WNN, wnnClassify } from './wnn.js';
-import { createCamera, dataBounds, drawScene, AXIS_LABELS } from './scene3d.js';
+import { createCamera, dataBounds, drawScene, gridStep, gridTicks, AXIS_LABELS } from './scene3d.js';
 import { classColor } from './palette.js';
 
 const $ = id => document.getElementById(id);
@@ -443,6 +443,12 @@ function renderPlanes() {
       lo[k] -= pad;
       hi[k] += pad;
     });
+    // Ноль всегда в кадре: оси координат должны пересекаться в (0, 0).
+    const step = gridStep(state.bounds);
+    dims.forEach((_, k) => {
+      lo[k] = Math.min(lo[k], -step * 0.4);
+      hi[k] = Math.max(hi[k], step * 0.4);
+    });
     const pad = 34 * dpr;
     const sx = (w * dpr - 2 * pad) / (hi[0] - lo[0] || 1);
     const sy = (h * dpr - 2 * pad) / (hi[1] - lo[1] || 1);
@@ -450,45 +456,69 @@ function renderPlanes() {
     const py = p => h * dpr - pad - (p[1] - lo[1]) * sy;
     const proj = p => ({ x: px([p[dims[0]], p[dims[1]]]), y: py([p[dims[0]], p[dims[1]]]) });
 
-    // Сетка по делениям осей.
+    // Сетка единого масштаба (общий шаг с 3D-сценой) по делениям осей.
     const fontBase = getComputedStyle(document.documentElement).getPropertyValue('--nn-font') || 'sans-serif';
     ctx.font = `${11 * dpr}px ${fontBase}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const ticks = (a, b) => {
-      const span = b - a;
-      const step = span > 8 ? 2 : span > 3 ? 1 : span > 1.2 ? 0.5 : 0.25;
-      const out = [];
-      for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(v);
-      return out;
-    };
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.fillStyle = 'rgba(100, 116, 139, 0.85)';
     ctx.lineWidth = 1 * dpr;
-    for (const v of ticks(lo[0], hi[0])) {
+    for (const v of gridTicks(lo[0], hi[0], step)) {
       const x = px([v, 0]);
       ctx.beginPath();
       ctx.moveTo(x, pad);
       ctx.lineTo(x, h * dpr - pad);
       ctx.stroke();
-      ctx.fillText(String(Math.round(v * 100) / 100), x, h * dpr - pad + 10 * dpr);
     }
-    for (const v of ticks(lo[1], hi[1])) {
+    for (const v of gridTicks(lo[1], hi[1], step)) {
       const y = py([0, v]);
       ctx.beginPath();
       ctx.moveTo(pad, y);
       ctx.lineTo(w * dpr - pad, y);
       ctx.stroke();
-      ctx.fillText(String(Math.round(v * 100) / 100), pad - 12 * dpr, y);
     }
 
-    // Подписи осей.
+    // Оси координат через (0, 0): линия, деления, подписи значений.
+    const x0 = px([0, 0]);
+    const y0 = py([0, 0]);
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(pad, y0);
+    ctx.lineTo(w * dpr - pad, y0);
+    ctx.moveTo(x0, pad);
+    ctx.lineTo(x0, h * dpr - pad);
+    ctx.stroke();
+
+    for (const v of gridTicks(lo[0], hi[0], step)) {
+      if (v === 0) continue;
+      const x = px([v, 0]);
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(x, y0 - 3 * dpr);
+      ctx.lineTo(x, y0 + 3 * dpr);
+      ctx.stroke();
+      ctx.fillText(String(v), x, y0 + 11 * dpr);
+    }
+    for (const v of gridTicks(lo[1], hi[1], step)) {
+      if (v === 0) continue;
+      const y = py([0, v]);
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(x0 - 3 * dpr, y);
+      ctx.lineTo(x0 + 3 * dpr, y);
+      ctx.stroke();
+      ctx.fillText(String(v), x0 - 14 * dpr, y);
+    }
+
+    // Подписи осей: у правого конца горизонтальной и у верха вертикальной.
     ctx.fillStyle = 'rgba(51, 65, 85, 1)';
     ctx.font = `600 ${12 * dpr}px ${fontBase}`;
     ctx.textAlign = 'right';
-    ctx.fillText(AXES[dims[0]], w * dpr - pad, h * dpr - pad + 18 * dpr);
+    ctx.fillText(AXES[dims[0]], w * dpr - pad - 4 * dpr, y0 - 10 * dpr);
     ctx.textAlign = 'left';
-    ctx.fillText(AXES[dims[1]], pad - 24 * dpr, pad - 12 * dpr);
+    ctx.fillText(AXES[dims[1]], x0 + 10 * dpr, pad + 8 * dpr);
 
     // Точки: в режиме «только ближайшие» остаются победители окон.
     const maskPos = masks.indexOf(mask);

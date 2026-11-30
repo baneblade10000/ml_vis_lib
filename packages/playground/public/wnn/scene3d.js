@@ -12,7 +12,7 @@ export function createCamera() {
   return { yaw: Math.PI / 4, pitch: Math.asin(0.7 / v), zoom: 1 };
 }
 
-/** Границы данных по трём осям: [[min, max] × 3] с небольшим запасом. */
+/** Границы данных по трём осям с запасом; ноль всегда внутри — оси из (0,0,0). */
 export function dataBounds(points, extra = []) {
   const b = [
     [Infinity, -Infinity],
@@ -28,11 +28,31 @@ export function dataBounds(points, extra = []) {
   for (let d = 0; d < 3; d++) {
     if (!Number.isFinite(b[d][0])) { b[d] = [-1, 1]; continue; }
     if (b[d][1] - b[d][0] < 1e-9) { b[d][0] -= 0.5; b[d][1] += 0.5; }
+    b[d][0] = Math.min(b[d][0], 0);
+    b[d][1] = Math.max(b[d][1], 0);
     const pad = (b[d][1] - b[d][0]) * 0.12;
     b[d][0] -= pad;
     b[d][1] += pad;
   }
   return b;
+}
+
+/**
+ * Единый шаг сетки для всех плоскостей проекций и 3D-сцены — по наибольшему
+ * размаху осей. Одна шкала во всей визуализации.
+ */
+export function gridStep(bounds) {
+  const span = Math.max(...bounds.map(([lo, hi]) => hi - lo), 1e-9);
+  return span > 8 ? 2 : span > 3 ? 1 : span > 1.2 ? 0.5 : 0.25;
+}
+
+/** Деления от lo до hi с шагом step, выровненные по кратным step. */
+export function gridTicks(lo, hi, step) {
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    out.push(Math.round(v * 100) / 100);
+  }
+  return out;
 }
 
 /**
@@ -74,23 +94,15 @@ export function makeProjector(cam, bounds, width, height, dpr) {
   };
 }
 
-function niceTicks(lo, hi) {
-  const span = hi - lo;
-  const step = span > 8 ? 2 : span > 3 ? 1 : span > 1.2 ? 0.5 : 0.25;
-  const ticks = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
-    ticks.push(Math.round(v * 100) / 100);
-  }
-  return ticks;
-}
-
 /**
- * Рисует сцену: куб с сеткой на дне, оси с делениями и подписями x₁ x₂ x₃,
+ * Рисует сцену: сетка на плоскости z=0, оси с делениями и подписями x₁ x₂ x₃,
  * точки классов (дальние раньше ближних) и точку классификации ромбом.
- * points: { p, color, r }[]; target — точка для классификации.
+ * points: { p, color, r }[]; target — точка классификации.
  */
 export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, labels) {
   const project = makeProjector(cam, bounds, width, height, dpr);
+  // Один шаг сетки на все оси и на все плоскости проекций страницы.
+  const step = gridStep(bounds);
 
   ctx.clearRect(0, 0, width * dpr, height * dpr);
 
@@ -98,7 +110,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
   const floor = (p) => project([p[0], p[1], 0]);
   ctx.lineWidth = 1 * dpr;
   ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
-  for (const v of niceTicks(bounds[0][0], bounds[0][1])) {
+  for (const v of gridTicks(bounds[0][0], bounds[0][1], step)) {
     const a = floor([v, bounds[1][0], 0]);
     const b = floor([v, bounds[1][1], 0]);
     ctx.beginPath();
@@ -106,7 +118,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
-  for (const v of niceTicks(bounds[1][0], bounds[1][1])) {
+  for (const v of gridTicks(bounds[1][0], bounds[1][1], step)) {
     const a = floor([bounds[0][0], v, 0]);
     const b = floor([bounds[0][1], v, 0]);
     ctx.beginPath();
@@ -123,7 +135,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
     return at;
   });
   const tickLists = axisEnds.map((end, d) =>
-    niceTicks(Math.min(0, end[d]), Math.max(0, end[d])),
+    gridTicks(Math.min(0, end[d]), Math.max(0, end[d]), step),
   );
 
   const fontBase = getComputedStyle(document.documentElement)
