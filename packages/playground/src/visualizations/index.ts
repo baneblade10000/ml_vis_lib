@@ -17,6 +17,7 @@ export type VisualizationId =
   | "transformer"
   | "transformer-flow"
   | "ensemble-playground"
+  | "wnn-playground"
   | "signal-lab";
 
 interface VisualizationBase {
@@ -162,6 +163,24 @@ export const visualizations: VisualizationEntry[] = [
         { id: "edit", labelKey: "ensembleTabTableEditor" },
         { id: "tableForest", labelKey: "ensembleTabTableForest" },
         { id: "tableBoost", labelKey: "ensembleTabTableBoost" },
+      ],
+    },
+  },
+  {
+    id: "wnn-playground",
+    path: "/viz/wnn-playground",
+    titleKey: "vizWnnPlaygroundTitle",
+    descriptionKey: "vizWnnPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header.
+    embeddedPage: {
+      src: "wnn.html#embedded",
+      title: "Windowed nearest neighbour",
+      defaultTab: "viz",
+      tabs: [
+        { id: "data", labelKey: "wnnTabData" },
+        { id: "viz", labelKey: "wnnTabViz" },
+        { id: "edit", labelKey: "wnnTabTableEditor" },
       ],
     },
   },

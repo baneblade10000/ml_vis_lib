@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windowed nearest neighbour — классификация с помощью WNN</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка с вкладками живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./wnn/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Windowed nearest neighbour <span>WNN</span></h1>
+    <span class="subtitle">Классификация с помощью WNN · интерактивная визуализация</span>
+  </div>
+
+  <nav class="tabs" aria-label="Рабочая область">
+    <button class="tab" data-tab="data">Данные</button>
+    <button class="tab active" data-tab="viz">Визуализация</button>
+    <button class="tab" data-tab="edit">Создание табличных данных</button>
+  </nav>
+</header>
+
+
+<!-- ================= ВИЗУАЛИЗАЦИЯ ================= -->
+<div class="app" id="tabViz">
+
+  <div class="card">
+    <h2>Классы</h2>
+
+    <div class="param-group">
+      <span class="label">Количество классов</span>
+      <div class="param-row">
+        <input id="nClasses" type="range" min="2" max="10" step="1" value="3">
+        <input id="nClassesNum" type="number" inputmode="numeric" class="param-input" min="2" max="10" step="1" value="3">
+      </div>
+    </div>
+
+    <div id="classParams"></div>
+
+    <button class="btn" id="btnRegen" style="width:100%;justify-content:center">
+      Перегенерировать
+    </button>
+
+    <hr class="rule">
+
+    <h2>Точка для классификации</h2>
+    <button class="btn primary" id="btnRandomPoint" style="width:100%;justify-content:center">
+      Случайная точка
+    </button>
+    <div class="coord-row" style="margin-top:10px">
+      <span class="coord-label">x₁ x₂ x₃</span>
+      <input type="text" inputmode="decimal" class="param-input" id="px1" style="width:100%">
+      <input type="text" inputmode="decimal" class="param-input" id="px2" style="width:100%">
+      <input type="text" inputmode="decimal" class="param-input" id="px3" style="width:100%">
+    </div>
+    <button class="btn" id="btnPointFromCoords" style="width:100%;justify-content:center">
+      Задать координатами
+    </button>
+    <p class="hint" style="margin:8px 0 0">
+      Диапазон случайной точки — минимальные и максимальные координаты обучающей выборки.
+    </p>
+
+    <hr class="rule">
+
+    <h2>Окна-маски P</h2>
+    <div class="chips" id="maskChips">
+      <button class="chip active" data-mask="0">P₁ = (1, 1, 0)</button>
+      <button class="chip active" data-mask="1">P₂ = (0, 1, 1)</button>
+      <button class="chip active" data-mask="2">P₃ = (1, 0, 1)</button>
+    </div>
+    <button class="btn" id="btnIsolate" style="width:100%;justify-content:center;margin-top:10px">
+      Скрыть все точки, кроме ближайших
+    </button>
+
+    <hr class="rule">
+
+    <h2>Вид пространства</h2>
+    <button class="btn" id="btnResetCam" style="width:100%;justify-content:center">
+      ⌂ Сбросить камеру
+    </button>
+    <p class="hint" style="margin:10px 0 0">
+      Колесо мыши — приближение, перетаскивание — вращение.
+    </p>
+  </div>
+
+  <div class="viz-main">
+    <div class="card scene-card">
+      <canvas id="scene3d"></canvas>
+    </div>
+
+    <div class="planes" id="planes"></div>
+
+    <div class="card dist-card">
+      <h2>Выходы сетей и расстояния до классов</h2>
+      <div class="tensor-head">Тензор выходов сетей [маска × класс] (ReLU + max-pooling):</div>
+      <div id="tensorBox"></div>
+      <div class="dist-vector" id="distVector" style="margin-top:12px"></div>
+      <p class="hint" id="distHint"></p>
+    </div>
+  </div>
+
+</div>
+
+
+<!-- ================= ДАННЫЕ (просмотр) ================= -->
+<div id="tabData" class="app data-app" style="display:none">
+  <div class="card">
+    <div class="data-header">
+      <h2>Обучающая выборка</h2>
+      <div class="data-filters">
+        <label>Класс:
+          <select id="filterClass">
+            <option value="all">все</option>
+          </select>
+        </label>
+        <label>Поиск: <input type="text" id="searchX" placeholder="x1 или x2"></label>
+      </div>
+      <div class="data-actions">
+        <button class="btn" id="btnResetData">↺ Сбросить</button>
+        <button class="btn" id="btnExportData">⬇ CSV</button>
+      </div>
+      <span class="data-count" id="dataCount"></span>
+    </div>
+    <p class="edit-note" id="targetInfo"></p>
+    <div class="table-wrap">
+      <table class="data-table edit-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Класс</th>
+            <th>x₁</th>
+            <th>x₂</th>
+            <th>x₃</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="dataBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+<!-- ================= РЕДАКТОР: СОЗДАНИЕ ТАБЛИЧНЫХ ДАННЫХ ================= -->
+<div id="tabEdit" class="app data-app" style="display:none">
+  <div class="card">
+    <div class="data-header">
+      <h2>Конструктор табличных данных (без пропусков)</h2>
+      <div class="data-filters">
+        <label>Строк: <input type="number" id="tRows" value="100" min="10" max="2000" style="width:70px"></label>
+        <label>Признаков: <input type="number" id="tFeats" value="3" min="2" max="6" style="width:50px"></label>
+        <label>Классов: <input type="number" id="tClasses" value="3" min="2" max="10" style="width:50px"></label>
+        <label>Шум: <input type="text" inputmode="decimal" id="tNoise" value="0.1" style="width:55px"></label>
+      </div>
+      <div class="data-actions">
+        <button class="btn primary" id="btnGenTable">Сгенерировать</button>
+        <button class="btn" id="btnAddTableRow">+ Строка</button>
+        <button class="btn" id="btnExportTable">⬇ CSV</button>
+      </div>
+      <span class="data-count" id="tCount"></span>
+    </div>
+    <p class="edit-note">
+      Данные генерируются гауссовыми облаками классов и не содержат пропусков:
+      пустая или нечисловая ячейка откатывается к прежнему значению.
+    </p>
+    <div class="table-wrap">
+      <table class="data-table edit-table">
+        <thead id="tHead"></thead>
+        <tbody id="tBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+<script type="module" src="./wnn/main.js"></script>
+</body>
+</html>

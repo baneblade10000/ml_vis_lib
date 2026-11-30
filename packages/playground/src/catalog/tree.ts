@@ -97,7 +97,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "nn-mlp",
           label: { ru: "Перцептрон и MLP", en: "Perceptron & MLP" },
-          vizIds: ["neural-network"],
+          vizIds: ["neural-network", "wnn-playground"],
         },
         {
           id: "nn-activations",

@@ -1,0 +1,211 @@
+// ============================================================
+// scene3d.js — 3D-сцена на canvas 2D: орбитальная камера, перспектива,
+// куб данных, оси x₁ x₂ x₃ (x₃ — вверх) и точки классов.
+// ============================================================
+
+export const AXIS_LABELS = ["x₁", "x₂", "x₃"];
+
+export function createCamera() {
+  return { yaw: 0.62, pitch: 0.42, zoom: 1 };
+}
+
+/** Границы данных по трём осям: [[min, max] × 3] с небольшим запасом. */
+export function dataBounds(points, extra = []) {
+  const b = [
+    [Infinity, -Infinity],
+    [Infinity, -Infinity],
+    [Infinity, -Infinity],
+  ];
+  for (const p of [...points, ...extra]) {
+    for (let d = 0; d < 3; d++) {
+      if (p[d] < b[d][0]) b[d][0] = p[d];
+      if (p[d] > b[d][1]) b[d][1] = p[d];
+    }
+  }
+  for (let d = 0; d < 3; d++) {
+    if (!Number.isFinite(b[d][0])) { b[d] = [-1, 1]; continue; }
+    if (b[d][1] - b[d][0] < 1e-9) { b[d][0] -= 0.5; b[d][1] += 0.5; }
+    const pad = (b[d][1] - b[d][0]) * 0.12;
+    b[d][0] -= pad;
+    b[d][1] += pad;
+  }
+  return b;
+}
+
+/**
+ * Проекция точки мира в пиксели холста.
+ * Нормировка в куб [−1, 1]³ по границам данных, затем орбитальное вращение
+ * (yaw вокруг вертикали x₃, pitch вокруг горизонтальной оси экрана) и слабая
+ * перспектива. Возвращает { x, y, depth, persp }.
+ */
+export function makeProjector(cam, bounds, width, height, dpr) {
+  const center = bounds.map(([lo, hi]) => (lo + hi) / 2);
+  const half = bounds.map(([lo, hi]) => (hi - lo) / 2);
+  const cosY = Math.cos(cam.yaw);
+  const sinY = Math.sin(cam.yaw);
+  const cosP = Math.cos(cam.pitch);
+  const sinP = Math.sin(cam.pitch);
+  const scale = Math.min(width, height) * 0.38 * cam.zoom;
+  const cx = width / 2 * dpr;
+  const cy = height / 2 * dpr;
+  const CAM_DIST = 3.4;
+
+  return (p) => {
+    const q = [0, 1, 2].map((d) => (p[d] - center[d]) / half[d]);
+    // Орбитальная камера: yaw вокруг вертикали x₃, затем подъём на pitch.
+    // a1 — горизонтальная составляющая «от камеры», a2 — вправо на экране.
+    const a1 = q[0] * cosY + q[1] * sinY;
+    const a2 = -q[0] * sinY + q[1] * cosY;
+    const up = -a1 * sinP + q[2] * cosP;
+    const depth = a1 * cosP + q[2] * sinP;
+    const persp = CAM_DIST / (CAM_DIST + depth);
+    return {
+      x: cx + a2 * scale * persp,
+      y: cy - up * scale * persp,
+      depth,
+      persp,
+    };
+  };
+}
+
+function niceTicks(lo, hi) {
+  const span = hi - lo;
+  const step = span > 8 ? 2 : span > 3 ? 1 : span > 1.2 ? 0.5 : 0.25;
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    ticks.push(Math.round(v * 100) / 100);
+  }
+  return ticks;
+}
+
+/**
+ * Рисует сцену: куб с сеткой на дне, оси с делениями и подписями x₁ x₂ x₃,
+ * точки классов (дальние раньше ближних) и точку классификации ромбом.
+ * points: { p, color, r }[]; target — точка для классификации.
+ */
+export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, labels) {
+  const project = makeProjector(cam, bounds, width, height, dpr);
+
+  ctx.clearRect(0, 0, width * dpr, height * dpr);
+
+  // Дно куба: лёгкая сетка по осям x₁ и x₂.
+  const floor = (p) => project([p[0], p[1], bounds[2][0]]);
+  ctx.lineWidth = 1 * dpr;
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+  for (const v of niceTicks(bounds[0][0], bounds[0][1])) {
+    const a = floor([v, bounds[1][0], 0]);
+    const b = floor([v, bounds[1][1], 0]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  for (const v of niceTicks(bounds[1][0], bounds[1][1])) {
+    const a = floor([bounds[0][0], v, 0]);
+    const b = floor([bounds[0][1], v, 0]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  // Оси из угла (min x₁, min x₂, min x₃): линия, деления, подпись на конце.
+  const axisCorner = [bounds[0][0], bounds[1][0], bounds[2][0]];
+  const axisEnds = [
+    [bounds[0][1], bounds[1][0], bounds[2][0]],
+    [bounds[0][0], bounds[1][1], bounds[2][0]],
+    [bounds[0][0], bounds[1][0], bounds[2][1]],
+  ];
+  const tickLists = [
+    niceTicks(bounds[0][0], bounds[0][1]),
+    niceTicks(bounds[1][0], bounds[1][1]),
+    niceTicks(bounds[2][0], bounds[2][1]),
+  ];
+
+  const fontBase = getComputedStyle(document.documentElement)
+    .getPropertyValue("--nn-font") || "sans-serif";
+
+  for (let d = 0; d < 3; d++) {
+    const a = project(axisCorner);
+    const z = project(axisEnds[d]);
+    const dx = z.x - a.x;
+    const dy = z.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    // Нормаль делений: у вертикальной оси x₃ — вправо, у остальных — вверх.
+    const nx = d === 2 ? 1 : uy;
+    const ny = d === 2 ? 0 : -ux;
+
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.9)";
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(z.x, z.y);
+    ctx.stroke();
+
+    ctx.font = `${11 * dpr}px ${fontBase}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const v of tickLists[d]) {
+      const at = axisCorner.slice();
+      at[d] = v;
+      const t = project(at);
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.75)";
+      ctx.lineWidth = 1 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y);
+      ctx.lineTo(t.x + nx * 5 * dpr, t.y + ny * 5 * dpr);
+      ctx.stroke();
+      // Подпись первого деления (min) пропускается: у угла она налипает на
+      // подпись соседней оси; само деление остаётся.
+      if (v !== tickLists[d][0]) {
+        ctx.fillStyle = "rgba(100, 116, 139, 0.85)";
+        ctx.fillText(
+          String(v),
+          t.x + nx * (d === 2 ? 20 : 14) * dpr,
+          t.y + ny * (d === 2 ? 20 : 14) * dpr,
+        );
+      }
+    }
+
+    ctx.fillStyle = "rgba(51, 65, 85, 1)";
+    ctx.font = `600 ${13 * dpr}px ${fontBase}`;
+    ctx.fillText(
+      labels ? labels[d] : AXIS_LABELS[d],
+      z.x + ux * 18 * dpr,
+      z.y + uy * 18 * dpr,
+    );
+  }
+
+  // Точки: дальние раньше ближних (живопись по глубине).
+  const withDepth = points.map((pt) => ({ pt, pr: project(pt.p) }));
+  withDepth.sort((m, n) => n.pr.depth - m.pr.depth);
+  for (const { pt, pr } of withDepth) {
+    const r = (pt.r ?? 4.2) * dpr * (0.55 + 0.45 * pr.persp);
+    ctx.fillStyle = pt.color;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.lineWidth = 1 * dpr;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Точка классификации — крупный тёмный ромб с белой обводкой.
+  if (target) {
+    const t = project(target);
+    const r = 7.5 * dpr * (0.6 + 0.4 * t.persp);
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(t.x, t.y - r);
+    ctx.lineTo(t.x + r, t.y);
+    ctx.lineTo(t.x, t.y + r);
+    ctx.lineTo(t.x - r, t.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}

@@ -24,6 +24,11 @@ export type PlaygroundMessages = {
   ensembleTabTableEditor: string;
   ensembleTabTableForest: string;
   ensembleTabTableBoost: string;
+  vizWnnPlaygroundTitle: string;
+  vizWnnPlaygroundDescription: string;
+  wnnTabData: string;
+  wnnTabViz: string;
+  wnnTabTableEditor: string;
   transformerFlowTabTraining: string;
   transformerFlowTabBuilder: string;
   transformerFlowTabData: string;
@@ -73,6 +78,12 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     ensembleTabTableEditor: "Table editor",
     ensembleTabTableForest: "Table: forest",
     ensembleTabTableBoost: "Table: boosting",
+    vizWnnPlaygroundTitle: "Windowed nearest neighbour",
+    vizWnnPlaygroundDescription:
+      "Classification with WNN: per-class networks, window masks P, projection planes and the distance vector.",
+    wnnTabData: "Data",
+    wnnTabViz: "Visualization",
+    wnnTabTableEditor: "Table editor",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -123,6 +134,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     ensembleTabTableEditor: "Создание табличных данных",
     ensembleTabTableForest: "Лес для табличных данных",
     ensembleTabTableBoost: "Бустинг для табличных данных",
+    vizWnnPlaygroundTitle: "Windowed nearest neighbour",
+    vizWnnPlaygroundDescription: "Классификации с помощью WNN",
+    wnnTabData: "Данные",
+    wnnTabViz: "Визуализация",
+    wnnTabTableEditor: "Создание табличных данных",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",
