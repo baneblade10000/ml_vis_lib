@@ -64,10 +64,15 @@ export class WNN {
  * собираются в тензор [маска][тестовый вектор][сеть класса] — здесь тестовый
  * вектор один, поэтому тензор — [маска][класс].
  *
- * Итог по классу — среднеквадратичное значение (RMS) по окнам. Вектор
- * расстояний до классов (выбор класса по минимуму) считается из геометрии:
- * ½⟨x_test⊙P, x_test⟩ − max_k s_k = ½·Σ_d P_d·(x_test_d − x_k*_d)² —
- * расстояние до ближайшей точки класса в этом окне.
+ * Max-pooling находит ближайший к тестовой точке элемент класса в этой
+ * проекции: ½⟨x_test⊙P, x_test⟩ − s_k = ½·Σ_d P_d·(x_test_d − x_k_d)², так
+ * что максимум s_k по элементам — это минимум квадрата расстояния. Из
+ * пред-ReLU максимума восстанавливается само расстояние d_i (ReLU мог
+ * обнулить выходы далёких классов).
+ *
+ * Расстояния окна по классу складываются в вектор (d_1, …, d_m), и расстояние
+ * до класса — его длина: D_c = sqrt(Σ_i d_i²). Класс тестовой точки — минимум
+ * этой длины.
  *
  * @param {WNN[]} networks по одной сети на класс.
  * @param {{ p: number[] }[]} masks активные маски-окна.
@@ -93,7 +98,8 @@ export function wnnClassify(networks, masks, point) {
       net.setWindowBias(P);
       const { out, rawMax, nearest } = net.forward(xMasked);
       row.push(out);
-      distRow.push(c - rawMax);
+      // ½·d² → истинное евклидово расстояние d до ближайшего элемента класса.
+      distRow.push(Math.sqrt(Math.max(0, 2 * (c - rawMax))));
       nearRow.push(nearest);
     }
     tensor.push(row);
@@ -101,7 +107,8 @@ export function wnnClassify(networks, masks, point) {
     windowNearest.push(nearRow);
   }
 
-  // RMS по окнам для каждого класса — и по выходам сетей, и по расстояниям.
+  // Выход сетей: RMS по окнам; расстояние до класса — длина вектора
+  // расстояний (d_1, …, d_m) по активным окнам.
   const m = masks.length || 1;
   const scores = new Array(classes).fill(0);
   const distances = new Array(classes).fill(0);
@@ -113,9 +120,8 @@ export function wnnClassify(networks, masks, point) {
       sumSqDist += windowDist[i][c] * windowDist[i][c];
     }
     scores[c] = Math.sqrt(sumSqOut / m);
-    distances[c] = Math.sqrt(sumSqDist / m);
+    distances[c] = Math.sqrt(sumSqDist);
   }
-
   let predicted = 0;
   for (let c = 1; c < classes; c++) {
     if (distances[c] < distances[predicted]) predicted = c;

@@ -10,7 +10,7 @@ import { classColor } from './palette.js';
 const $ = id => document.getElementById(id);
 const AXES = ['x₁', 'x₂', 'x₃'];
 
-// Окна-маски P_i: по умолчанию все активны, пользователь может отключать.
+// Окна-проекции P_i: по умолчанию все активны, пользователь может отключать.
 const MASKS = [
   { p: [1, 1, 0], on: true },
   { p: [0, 1, 1], on: true },
@@ -367,7 +367,8 @@ window.addEventListener('mousemove', e => {
   if (!dragging) return;
   const dx = e.clientX - dragFrom.x;
   const dy = e.clientY - dragFrom.y;
-  state.cam.yaw = dragFrom.yaw + dx * 0.008;
+  // Инвертированное по горизонтали вращение: сцена следует за курсором.
+  state.cam.yaw = dragFrom.yaw - dx * 0.008;
   state.cam.pitch = Math.min(1.35, Math.max(-1.35, dragFrom.pitch + dy * 0.008));
   render3D();
 });
@@ -400,7 +401,7 @@ const planeCards = MASKS.map((m, i) => {
   const dims = [0, 1, 2].filter(d => m.p[d]);
   const title = document.createElement('div');
   title.className = 'plane-title';
-  title.innerHTML = `Окно P<sub>${i + 1}</sub> <code>(${m.p.join(', ')})</code> <span class="muted">проекция ${AXES[dims[0]]}, ${AXES[dims[1]]}</span>`;
+  title.innerHTML = `Проекция <code>(${m.p.join(', ')})</code> <span class="muted">${AXES[dims[0]]}, ${AXES[dims[1]]}</span>`;
   card.appendChild(title);
   const cv = document.createElement('canvas');
   card.appendChild(cv);
@@ -551,18 +552,15 @@ function renderPlanes() {
 function renderDistances() {
   const tensorBox = $('tensorBox');
   const vectorBox = $('distVector');
-  const hint = $('distHint');
   vectorBox.innerHTML = '';
 
   if (!state.point) {
     tensorBox.innerHTML = '<p class="hint" style="margin:0">Создайте точку для классификации — случайную или по координатам.</p>';
-    hint.textContent = '';
     return;
   }
   const masks = activeMasks();
   if (!masks.length || !state.result) {
-    tensorBox.innerHTML = '<p class="hint" style="margin:0">Все окна-маски отключены — включите хотя бы одну, чтобы прогнать точку через сети.</p>';
-    hint.textContent = '';
+    tensorBox.innerHTML = '<p class="hint" style="margin:0">Все окна-проекции отключены — включите хотя бы одну, чтобы прогнать точку через сети.</p>';
     return;
   }
 
@@ -574,8 +572,7 @@ function renderDistances() {
   }
   html += '</tr></thead><tbody>';
   masks.forEach((m, mi) => {
-    const idx = MASKS.indexOf(m);
-    html += `<tr><th>P<sub>${idx + 1}</sub> = (${m.p.join(', ')})</th>`;
+    html += `<tr><th>(${m.p.join(', ')})</th>`;
     for (let c = 0; c < state.nClasses; c++) {
       html += `<td>${r.tensor[mi][c].toFixed(3)}</td>`;
     }
@@ -585,10 +582,14 @@ function renderDistances() {
   const rms = [...Array(state.nClasses)].map((_, c) =>
     `<span style="color:${classColor(c)};font-weight:600">Класс ${c + 1} = ${r.scores[c].toFixed(3)}</span>`
   ).join(', ');
-  html += `<div class="tensor-head">Среднеквадратичное значение (RMS) выходов по окнам: ${rms}</div>`;
+  html += `<div class="tensor-head">RMS выходов сетей по окнам (чем больше — тем ближе): ${rms}</div>`;
   tensorBox.innerHTML = html;
 
-  // Вектор расстояний до классов (RMS по окнам); класс — по минимуму.
+  // Вектор расстояний по окнам; расстояние до класса — его длина.
+  const label = document.createElement('div');
+  label.className = 'tensor-head';
+  label.textContent = 'Вектор расстояний по окнам (класс — минимум длины вектора):';
+  vectorBox.appendChild(label);
   for (let c = 0; c < state.nClasses; c++) {
     const chip = document.createElement('span');
     chip.className = 'dist-chip' + (c === r.predicted ? ' win' : '');
@@ -600,10 +601,6 @@ function renderDistances() {
   pred.className = 'prediction';
   pred.innerHTML = `Предсказанный класс: <span style="color:${classColor(r.predicted)}">${r.predicted + 1}</span>`;
   vectorBox.appendChild(pred);
-
-  hint.textContent = 'Расстояние класса — среднеквадратичное по окнам расстояний до ближайшей точки класса: ' +
-    '½⟨x_test⊙P, x_test⟩ − max_k(⟨x_test⊙P, x_k⟩ − ½⟨x_k, P x_k⟩). ' +
-    'Чем больше выход сети, тем ближе точка, поэтому минимум расстояния совпадает с максимумом близости.';
 }
 
 // ---------- общий рендер ----------
