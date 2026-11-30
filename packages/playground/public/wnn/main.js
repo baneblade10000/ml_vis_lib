@@ -579,24 +579,12 @@ function renderDistances() {
     html += '</tr>';
   });
   html += '</tbody></table>';
-  const rms = [...Array(state.nClasses)].map((_, c) =>
+  const norm = [...Array(state.nClasses)].map((_, c) =>
     `<span style="color:${classColor(c)};font-weight:600">Класс ${c + 1} = ${r.scores[c].toFixed(3)}</span>`
   ).join(', ');
-  html += `<div class="tensor-head">RMS выходов сетей по окнам (чем больше — тем ближе): ${rms}</div>`;
+  html += `<div class="tensor-head">Норма выходов по окнам, √(Σ Tᵢ²) — класс по максимуму: ${norm}</div>`;
   tensorBox.innerHTML = html;
 
-  // Вектор расстояний по окнам; расстояние до класса — его длина.
-  const label = document.createElement('div');
-  label.className = 'tensor-head';
-  label.textContent = 'Вектор расстояний по окнам (класс — минимум длины вектора):';
-  vectorBox.appendChild(label);
-  for (let c = 0; c < state.nClasses; c++) {
-    const chip = document.createElement('span');
-    chip.className = 'dist-chip' + (c === r.predicted ? ' win' : '');
-    chip.style.setProperty('--cls', classColor(c));
-    chip.innerHTML = `<i style="background:${classColor(c)}"></i> Класс ${c + 1}: ${r.distances[c].toFixed(3)}`;
-    vectorBox.appendChild(chip);
-  }
   const pred = document.createElement('span');
   pred.className = 'prediction';
   pred.innerHTML = `Предсказанный класс: <span style="color:${classColor(r.predicted)}">${r.predicted + 1}</span>`;

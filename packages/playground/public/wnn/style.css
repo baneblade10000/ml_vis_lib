@@ -467,26 +467,6 @@ input[type=range]:focus-visible {
   gap: 8px;
   font-size: 13px;
 }
-.dist-vector .dist-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  border: 1px solid var(--nn-border);
-  border-radius: var(--nn-radius-full);
-  background: var(--nn-surface-muted);
-  font-variant-numeric: tabular-nums;
-}
-.dist-vector .dist-chip i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.dist-vector .dist-chip.win {
-  border-color: var(--cls);
-  background: color-mix(in srgb, var(--cls) 12%, var(--nn-surface));
-  font-weight: 700;
-}
 .prediction {
   margin-left: auto;
   display: inline-flex;
