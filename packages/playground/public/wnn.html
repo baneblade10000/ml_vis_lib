@@ -24,7 +24,6 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
   <nav class="tabs" aria-label="Рабочая область">
     <button class="tab" data-tab="data">Данные</button>
     <button class="tab active" data-tab="viz">Визуализация</button>
-    <button class="tab" data-tab="edit">Создание табличных данных</button>
   </nav>
 </header>
 
@@ -46,7 +45,7 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
     <div id="classParams"></div>
 
     <button class="btn" id="btnRegen" style="width:100%;justify-content:center">
-      Перегенерировать
+      Пересоздать
     </button>
 
     <hr class="rule">
@@ -64,9 +63,6 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
     <button class="btn" id="btnPointFromCoords" style="width:100%;justify-content:center">
       Задать координатами
     </button>
-    <p class="hint" style="margin:8px 0 0">
-      Диапазон случайной точки — минимальные и максимальные координаты обучающей выборки.
-    </p>
 
     <hr class="rule">
 
@@ -124,7 +120,11 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
         <label>Поиск: <input type="text" id="searchX" placeholder="x1 или x2"></label>
       </div>
       <div class="data-actions">
+        <button class="btn" id="btnAddRow">+ Добавить строку</button>
+        <button class="btn" id="btnClearRows">Удалить все строки</button>
         <button class="btn" id="btnResetData">↺ Сбросить</button>
+        <button class="btn" id="btnOpenStats">Описательная статистика</button>
+        <label class="btn">Импорт CSV <input type="file" id="csvInput" accept=".csv,.txt" hidden></label>
         <button class="btn" id="btnExportData">⬇ CSV</button>
       </div>
       <span class="data-count" id="dataCount"></span>
@@ -148,38 +148,44 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
   </div>
 </div>
 
-
-<!-- ================= РЕДАКТОР: СОЗДАНИЕ ТАБЛИЧНЫХ ДАННЫХ ================= -->
-<div id="tabEdit" class="app data-app" style="display:none">
-  <div class="card">
-    <div class="data-header">
-      <h2>Конструктор табличных данных (без пропусков)</h2>
-      <div class="data-filters">
-        <label>Строк: <input type="number" id="tRows" value="100" min="10" max="2000" style="width:70px"></label>
-        <label>Признаков: <input type="number" id="tFeats" value="3" min="2" max="6" style="width:50px"></label>
-        <label>Классов: <input type="number" id="tClasses" value="3" min="2" max="10" style="width:50px"></label>
-        <label>Шум: <input type="text" inputmode="decimal" id="tNoise" value="0.1" style="width:55px"></label>
-      </div>
-      <div class="data-actions">
-        <button class="btn primary" id="btnGenTable">Сгенерировать</button>
-        <button class="btn" id="btnAddTableRow">+ Строка</button>
-        <button class="btn" id="btnExportTable">⬇ CSV</button>
-      </div>
-      <span class="data-count" id="tCount"></span>
-    </div>
-    <p class="edit-note">
-      Данные генерируются гауссовыми облаками классов и не содержат пропусков:
-      пустая или нечисловая ячейка откатывается к прежнему значению.
-    </p>
-    <div class="table-wrap">
-      <table class="data-table edit-table">
-        <thead id="tHead"></thead>
-        <tbody id="tBody"></tbody>
-      </table>
-    </div>
+<!-- ================= БОКОВАЯ ПАНЕЛЬ: ОПИСАТЕЛЬНАЯ СТАТИСТИКА ================= -->
+<div class="drawer-overlay" id="statsOverlay"></div>
+<aside class="drawer" id="statsDrawer" aria-hidden="true">
+  <div class="drawer-header">
+    <h3>Описательная статистика</h3>
+    <span class="badge" id="statsBadge">0 точек</span>
+    <span class="spacer"></span>
+    <button class="drawer-close" id="statsClose" title="Закрыть">✕</button>
   </div>
-</div>
-
+  <div class="drawer-nav">
+    <span id="statsBalance" style="font-size:12px"></span>
+  </div>
+  <div class="drawer-body">
+    <div class="card" style="padding:12px">
+      <div style="overflow-x:auto">
+        <table class="data-table" style="font-size:12px">
+          <thead>
+            <tr>
+              <th>Признак</th>
+              <th>Валидных</th>
+              <th>Пустых</th>
+              <th>Среднее</th>
+              <th>Std</th>
+              <th>Мин</th>
+              <th>Медиана</th>
+              <th>Макс</th>
+            </tr>
+          </thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:12px">
+      Изменения данных сразу видны на 3D-сцене и в плоскостях проекций: сети WNN
+      строятся по текущей таблице.
+    </p>
+  </div>
+</aside>
 
 <script type="module" src="./wnn/main.js"></script>
 </body>

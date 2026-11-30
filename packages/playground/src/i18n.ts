@@ -28,7 +28,6 @@ export type PlaygroundMessages = {
   vizWnnPlaygroundDescription: string;
   wnnTabData: string;
   wnnTabViz: string;
-  wnnTabTableEditor: string;
   transformerFlowTabTraining: string;
   transformerFlowTabBuilder: string;
   transformerFlowTabData: string;
@@ -83,7 +82,6 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Classification with WNN: per-class networks, window masks P, projection planes and the distance vector.",
     wnnTabData: "Data",
     wnnTabViz: "Visualization",
-    wnnTabTableEditor: "Table editor",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -138,7 +136,6 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizWnnPlaygroundDescription: "Классификации с помощью WNN",
     wnnTabData: "Данные",
     wnnTabViz: "Визуализация",
-    wnnTabTableEditor: "Создание табличных данных",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",

@@ -180,7 +180,6 @@ export const visualizations: VisualizationEntry[] = [
       tabs: [
         { id: "data", labelKey: "wnnTabData" },
         { id: "viz", labelKey: "wnnTabViz" },
-        { id: "edit", labelKey: "wnnTabTableEditor" },
       ],
     },
   },

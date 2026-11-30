@@ -18,9 +18,9 @@ const MASKS = [
 ];
 
 const DEFAULT_CLASSES = [
-  { n: 40, noise: 0.05, mean: [-2, -2, -2], variance: [0.36, 0.36, 0.36] },
-  { n: 40, noise: 0.05, mean: [0, 2, 0], variance: [0.36, 0.36, 0.36] },
-  { n: 40, noise: 0.05, mean: [2, -2, 2], variance: [0.36, 0.36, 0.36] },
+  { n: 40, mean: [-2, -2, -2], variance: [0.36, 0.36, 0.36] },
+  { n: 40, mean: [0, 2, 0], variance: [0.36, 0.36, 0.36] },
+  { n: 40, mean: [2, -2, 2], variance: [0.36, 0.36, 0.36] },
 ];
 
 const state = {
@@ -35,7 +35,6 @@ const state = {
   isolate: false,      // показывать только ближайшие из каждого класса
   cam: createCamera(),
   bounds: null,
-  TABLE: { X: [], y: [] },
 };
 
 // ---------- хелперы ----------
@@ -83,7 +82,6 @@ function makeClassParams(i) {
   const v = () => +(0.16 + Math.random() * 0.5).toFixed(2);
   return {
     n: 30,
-    noise: 0.05,
     mean: [m(), m(), m()],
     variance: [v(), v(), v()],
   };
@@ -92,9 +90,11 @@ function makeClassParams(i) {
 state.classes = Array.from({ length: 10 }, (_, i) => makeClassParams(i));
 
 /**
- * Блоки параметров классов: размер выборки, шум, мат. ожидание и дисперсия
- * по каждой оси. Любое изменение перегенерирует выборку.
+ * Блоки параметров классов: размер выборки, мат. ожидание и дисперсия по
+ * каждой оси. Любое изменение перегенерирует выборку.
  */
+const classInputRefs = [];
+
 function buildClassControls() {
   const box = $('classParams');
   box.innerHTML = '';
@@ -131,15 +131,6 @@ function buildClassControls() {
       <input type="number" inputmode="numeric" class="param-input" min="1" max="100" step="1" value="${cp.n}">`;
     gN.appendChild(rowN);
 
-    // Шум данных: слайдер 0–0.4.
-    const gNoise = group('Шум данных');
-    const rowNoise = document.createElement('div');
-    rowNoise.className = 'param-row';
-    rowNoise.innerHTML = `
-      <input type="range" min="0" max="0.4" step="0.01" value="${cp.noise}">
-      <input type="number" inputmode="decimal" class="param-input" min="0" max="0.4" step="0.01" value="${cp.noise}">`;
-    gNoise.appendChild(rowNoise);
-
     // Мат. ожидание и дисперсия по осям x₁ x₂ x₃.
     const coords = (label, key, step) => {
       const g = group(label);
@@ -168,10 +159,11 @@ function buildClassControls() {
           }
         };
       });
+      return inputs;
     };
 
-    coords('Мат. ожидание', 'mean', 0.1);
-    coords('Дисперсия', 'variance', 0.05);
+    const meanInputs = coords('Мат. ожидание', 'mean', 0.1);
+    const varianceInputs = coords('Дисперсия', 'variance', 0.05);
 
     const bindPair = (row, key) => {
       const [slider, num] = row.querySelectorAll('input');
@@ -192,17 +184,31 @@ function buildClassControls() {
       };
       num.onblur = () => { num.value = cp[key]; paintRange(slider); };
       paintRange(slider);
+      return slider;
     };
     bindPair(rowN, 'n');
-    bindPair(rowNoise, 'noise');
 
+    classInputRefs[c] = { mean: meanInputs, variance: varianceInputs };
     box.appendChild(block);
   });
 }
 
+// «Пересоздать»: случайные мат. ожидания и дисперсии у всех классов.
+function randomizeClassParams() {
+  for (let c = 0; c < 10; c++) {
+    const cp = state.classes[c];
+    cp.mean = [0, 1, 2].map(() => +(Math.random() * 6 - 3).toFixed(1));
+    cp.variance = [0, 1, 2].map(() => +(0.16 + Math.random() * 0.5).toFixed(2));
+    const refs = classInputRefs[c];
+    if (!refs) continue;
+    cp.mean.forEach((v, d) => { refs.mean[d].value = fmtCell(v); });
+    cp.variance.forEach((v, d) => { refs.variance[d].value = fmtCell(v); });
+  }
+}
+
 // ---------- генерация выборки ----------
 // Выборка каждого класса — нормальное распределение со своими мат. ожиданием
-// и дисперсией по осям; шум добавляет равномерный разброс к координатам.
+// и дисперсией по осям; разброс данных целиком задаётся дисперсией.
 function generate() {
   state.X = [];
   state.y = [];
@@ -214,8 +220,7 @@ function generate() {
     const pts = [];
     for (let i = 0; i < cp.n; i++) {
       const p = [0, 1, 2].map(d =>
-        cp.mean[d] + Math.sqrt(Math.max(0, cp.variance[d])) * randn() +
-        (Math.random() * 2 - 1) * cp.noise
+        cp.mean[d] + Math.sqrt(Math.max(0, cp.variance[d])) * randn()
       );
       pts.push(p);
       state.X.push(p);
@@ -721,7 +726,11 @@ function renderDataTable() {
 
 $('filterClass').onchange = renderDataTable;
 $('searchX').oninput = renderDataTable;
-$('btnResetData').onclick = regenerate;
+// Сбросить = пересоздать выборку со случайными параметрами классов.
+$('btnResetData').onclick = () => {
+  randomizeClassParams();
+  regenerate();
+};
 $('btnExportData').onclick = () => {
   const rows = [['x1', 'x2', 'x3', 'y']].concat(
     state.X.map((p, i) => p.map(v => fmtCell(v)).concat([state.y[i] + 1]))
@@ -729,141 +738,202 @@ $('btnExportData').onclick = () => {
   downloadCsv('wnn-train.csv', rows.map(r => r.join(',')).join('\n'));
 };
 
-// ---------- вкладка: создание табличных данных ----------
-function genTable() {
-  const rows = Math.min(2000, Math.max(10, Math.round(+$('tRows').value || 100)));
-  const feats = Math.min(6, Math.max(2, Math.round(+$('tFeats').value || 3)));
-  const nClasses = Math.min(10, Math.max(2, Math.round(+$('tClasses').value || 3)));
-  const noise = Math.min(0.4, Math.max(0, parseNum($('tNoise').value).v || 0));
-
-  $('tRows').value = rows;
-  $('tFeats').value = feats;
-  $('tClasses').value = nClasses;
-  $('tNoise').value = noise;
-
-  const centers = Array.from({ length: nClasses }, () =>
-    Array.from({ length: feats }, () => +(Math.random() * 5 - 2.5).toFixed(2))
-  );
-  const sigmas = Array.from({ length: nClasses }, () =>
-    Array.from({ length: feats }, () => +(0.3 + Math.random() * 0.5).toFixed(2))
-  );
-
-  state.TABLE.X = [];
-  state.TABLE.y = [];
-  for (let i = 0; i < rows; i++) {
-    const c = i % nClasses;
-    const p = Array.from({ length: feats }, (_, d) =>
-      +(centers[c][d] + sigmas[c][d] * randn() + (Math.random() * 2 - 1) * noise).toFixed(3)
-    );
-    state.TABLE.X.push(p);
-    state.TABLE.y.push(c);
+// ---------- вкладка данных: строки ----------
+// Пределы для новой строки — текущие границы данных (или 0, если пусто).
+function dataRange() {
+  const lo = [0, 0, 0];
+  const hi = [1, 1, 1];
+  if (state.X.length) {
+    for (let d = 0; d < 3; d++) {
+      lo[d] = Infinity;
+      hi[d] = -Infinity;
+      for (const p of state.X) {
+        if (p[d] < lo[d]) lo[d] = p[d];
+        if (p[d] > hi[d]) hi[d] = p[d];
+      }
+    }
   }
-  renderTableTab();
+  return { lo, hi };
 }
 
-// Табличные данные без пропусков: пустая или нечисловая ячейка откатывается.
-function renderTableTab() {
-  const head = $('tHead');
-  const tbody = $('tBody');
-  const { X, y } = state.TABLE;
-  const feats = X.length ? X[0].length : 3;
-
-  head.innerHTML = '<tr><th>#</th>' +
-    AXES.concat(Array.from({ length: Math.max(0, feats - 3) }, (_, i) => `x${i + 4}`))
-      .slice(0, feats).map(a => `<th>${a}</th>`).join('') +
-    '<th>Класс</th><th></th></tr>';
-
-  tbody.innerHTML = '';
-  X.forEach((row, i) => {
-    const tr = document.createElement('tr');
-
-    const tdIdx = document.createElement('td');
-    tdIdx.className = 'muted';
-    tdIdx.textContent = i + 1;
-    tr.appendChild(tdIdx);
-
-    row.forEach((val, d) => {
-      const td = document.createElement('td');
-      const inp = document.createElement('input');
-      inp.className = 'cell-input';
-      inp.type = 'text';
-      inp.inputMode = 'decimal';
-      inp.value = fmtCell(val);
-      inp.oninput = () => {
-        const { v } = parseNum(inp.value);
-        inp.classList.toggle('invalid', isNaN(v));
-        if (!isNaN(v)) state.TABLE.X[i][d] = v;
-      };
-      inp.onblur = () => {
-        const { v } = parseNum(inp.value);
-        if (isNaN(v)) {
-          // Пропуски не допускаются: возврат к прежнему значению.
-          inp.value = fmtCell(state.TABLE.X[i][d]);
-          inp.classList.remove('invalid');
-        } else {
-          state.TABLE.X[i][d] = v;
-          inp.value = fmtCell(v);
-          inp.classList.remove('invalid');
-        }
-      };
-      td.appendChild(inp);
-      tr.appendChild(td);
-    });
-
-    const tdClass = document.createElement('td');
-    const tag = document.createElement('span');
-    tag.className = 'class-tag';
-    tag.style.setProperty('--cls', classColor(y[i]));
-    tag.innerHTML = `<i></i> ${y[i] + 1}`;
-    tdClass.appendChild(tag);
-    tr.appendChild(tdClass);
-
-    const tdDel = document.createElement('td');
-    const del = document.createElement('button');
-    del.className = 'row-del';
-    del.textContent = '×';
-    del.title = 'Удалить строку';
-    del.onclick = () => {
-      state.TABLE.X.splice(i, 1);
-      state.TABLE.y.splice(i, 1);
-      renderTableTab();
-    };
-    tdDel.appendChild(del);
-    tr.appendChild(tdDel);
-
-    tbody.appendChild(tr);
-  });
-
-  $('tCount').textContent = `${X.length} строк · пропусков: 0`;
-}
-
-$('btnGenTable').onclick = genTable;
-$('btnAddTableRow').onclick = () => {
-  if (!state.TABLE.X.length) genTable();
-  const feats = state.TABLE.X[0].length;
-  const row = Array.from({ length: feats }, () => +(Math.random() * 5 - 2.5).toFixed(3));
-  state.TABLE.X.push(row);
-  state.TABLE.y.push(Math.floor(Math.random() * Math.min(state.nClasses, 10)));
-  renderTableTab();
-  const last = $('tBody').lastElementChild;
+$('btnAddRow').onclick = () => {
+  const { lo, hi } = dataRange();
+  const p = [0, 1, 2].map(d => +(lo[d] + Math.random() * (hi[d] - lo[d])).toFixed(3));
+  state.X.push(p);
+  state.y.push(Math.floor(Math.random() * Math.max(1, state.nClasses)));
+  rebuildNetworks();
+  classify();
+  renderAll();
+  renderDataTable();
+  const last = $('dataBody').lastElementChild;
   if (last) {
     last.classList.add('row-flash');
     last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 };
-$('btnExportTable').onclick = () => {
-  const { X, y } = state.TABLE;
-  if (!X.length) genTable();
-  const feats = state.TABLE.X[0].length;
-  const rows = [Array.from({ length: feats }, (_, d) => `x${d + 1}`).concat(['y'])].concat(
-    state.TABLE.X.map((p, i) => p.map(v => fmtCell(v)).concat([state.TABLE.y[i] + 1]))
-  );
-  downloadCsv('wnn-table.csv', rows.map(r => r.join(',')).join('\n'));
+
+// Удаление всех строк — в два клика: первый «взводит» кнопку, второй удаляет.
+let clearArmed = null;
+
+function disarmClear() {
+  if (clearArmed) clearTimeout(clearArmed);
+  clearArmed = null;
+  const btn = $('btnClearRows');
+  btn.textContent = 'Удалить все строки';
+  btn.classList.remove('primary');
+}
+
+$('btnClearRows').onclick = () => {
+  if (!state.X.length) return;
+  const btn = $('btnClearRows');
+  if (!clearArmed) {
+    btn.textContent = 'Точно удалить?';
+    btn.classList.add('primary');
+    clearArmed = setTimeout(disarmClear, 3000);
+    return;
+  }
+  disarmClear();
+  state.X = [];
+  state.y = [];
+  state.point = null;
+  rebuildNetworks();
+  classify();
+  renderAll();
+  renderDataTable();
 };
+
+// ---------- вкладка данных: импорт CSV ----------
+// Ожидается x1,x2,x3(,y); достаточно двух числовых колонок — недостающие
+// координаты заполняются нулями. Последняя нечисловая (или целочисленная)
+// колонка становится меткой класса.
+$('csvInput').onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const lines = String(reader.result).replace(/\r/g, '').split('\n')
+      .map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+
+    const cells = lines.map(l => l.split(/[,;\t]/).map(p => p.trim()));
+    let start = 0;
+    const head = cells[0].map(v => v.toLowerCase());
+    if (head.some(v => isNaN(parseFloat(v)))) start = 1;
+
+    const rawX = [];
+    const labels = [];
+    for (let i = start; i < cells.length; i++) {
+      const nums = cells[i].map(v => parseFloat(v.replace(',', '.')));
+      const numeric = nums.filter(v => isFinite(v));
+      if (numeric.length < 2) continue;
+      const p = [0, 1, 2].map(d => isFinite(nums[d]) ? nums[d] : 0);
+      rawX.push(p);
+      const last = cells[i][cells[i].length - 1];
+      const asNum = parseFloat(last.replace(',', '.'));
+      labels.push(Number.isInteger(asNum) ? asNum : NaN);
+    }
+    if (!rawX.length) { alert('Не удалось распознать CSV. Ожидается: x1,x2,x3(,y)'); return; }
+
+    // Метки: целые значения → классы 0..k-1; без меток все точки — класс 1.
+    const known = labels.filter(v => !isNaN(v));
+    const distinct = [...new Set(known)].sort((a, b) => a - b);
+    state.y = labels.map(v => {
+      const idx = distinct.indexOf(v);
+      return idx < 0 ? 0 : idx;
+    });
+    const k = Math.max(1, distinct.length || 1);
+    state.X = rawX;
+    state.nClasses = Math.min(10, Math.max(1, k));
+    $('nClasses').value = state.nClasses;
+    $('nClassesNum').value = state.nClasses;
+    paintRange($('nClasses'));
+    document.querySelectorAll('#classParams .class-block').forEach(b => {
+      b.hidden = +b.dataset.class >= state.nClasses;
+    });
+
+    rebuildNetworks();
+    classify();
+    renderAll();
+    rebuildClassFilter();
+    renderDataTable();
+  };
+  reader.readAsText(file, 'utf-8');
+  e.target.value = '';
+};
+
+// ---------- вкладка данных: описательная статистика ----------
+function renderStats() {
+  const tbody = $('statsBody');
+  const balanceEl = $('statsBalance');
+  const badgeEl = $('statsBadge');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+
+  const n = state.X.length;
+  badgeEl.textContent = `${n} точек · 3D`;
+  if (!n) {
+    balanceEl.textContent = 'Нет данных';
+    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:16px">Нет данных</td></tr>';
+    return;
+  }
+
+  const counts = new Array(state.nClasses).fill(0);
+  for (const c of state.y) counts[c]++;
+  balanceEl.innerHTML = 'Классы: ' + counts.map((cnt, c) =>
+    `<span style="color:${classColor(c)};font-weight:600">${c + 1} → ${cnt} (${((cnt / n) * 100).toFixed(1)}%)</span>`
+  ).join(' · ');
+
+  for (let d = 0; d < 3; d++) {
+    const vals = state.X.map(row => row[d]).filter(v => !isNaN(v)).sort((a, b) => a - b);
+    const cnt = vals.length;
+    const miss = n - cnt;
+    let meanStr = '—', stdStr = '—', minStr = '—', medStr = '—', maxStr = '—';
+    if (cnt) {
+      const mean = vals.reduce((a, b) => a + b, 0) / cnt;
+      const variance = vals.reduce((a, v) => a + (v - mean) ** 2, 0) / cnt;
+      const med = cnt % 2 ? vals[(cnt - 1) / 2] : (vals[cnt / 2 - 1] + vals[cnt / 2]) / 2;
+      meanStr = mean.toFixed(3);
+      stdStr = Math.sqrt(variance).toFixed(3);
+      minStr = vals[0].toFixed(3);
+      medStr = med.toFixed(3);
+      maxStr = vals[cnt - 1].toFixed(3);
+    }
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><b>${AXES[d]}</b></td>
+      <td>${cnt}</td>
+      <td class="${miss > 0 ? 'bad' : 'muted'}">${miss} (${((miss / n) * 100).toFixed(1)}%)</td>
+      <td>${meanStr}</td>
+      <td>${stdStr}</td>
+      <td>${minStr}</td>
+      <td><b>${medStr}</b></td>
+      <td>${maxStr}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+const statsDrawer = $('statsDrawer');
+const statsOverlay = $('statsOverlay');
+$('btnOpenStats').onclick = () => {
+  renderStats();
+  statsDrawer.classList.add('open');
+  statsOverlay.classList.add('open');
+  statsDrawer.setAttribute('aria-hidden', 'false');
+};
+const closeStats = () => {
+  statsDrawer.classList.remove('open');
+  statsOverlay.classList.remove('open');
+  statsDrawer.setAttribute('aria-hidden', 'true');
+};
+$('statsClose').onclick = closeStats;
+statsOverlay.onclick = closeStats;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && statsDrawer.classList.contains('open')) closeStats();
+});
 
 // ---------- вкладки ----------
 const TAB_PANELS = {
-  viz: 'tabViz', data: 'tabData', edit: 'tabEdit',
+  viz: 'tabViz', data: 'tabData',
 };
 
 // При открытии из каталога (#embedded) вкладки живут в его шапке, и выбранная
@@ -876,10 +946,6 @@ function selectTab(which) {
   $(panel).style.display = 'grid';
 
   if (which === 'data') { rebuildClassFilter(); renderDataTable(); }
-  if (which === 'edit') {
-    if (!state.TABLE.X.length) genTable();
-    else renderTableTab();
-  }
   if (which === 'viz') renderAll();
 }
 
@@ -911,7 +977,11 @@ $('btnIsolate').onclick = () => {
 
 $('btnRandomPoint').onclick = randomPoint;
 $('btnPointFromCoords').onclick = pointFromCoords;
-$('btnRegen').onclick = regenerate;
+// Пересоздать: случайные параметры классов + новая выборка по ним.
+$('btnRegen').onclick = () => {
+  randomizeClassParams();
+  regenerate();
+};
 
 // Количество классов: слайдер + число.
 function bindNClasses() {

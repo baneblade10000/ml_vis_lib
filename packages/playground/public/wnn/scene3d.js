@@ -6,7 +6,10 @@
 export const AXIS_LABELS = ["x₁", "x₂", "x₃"];
 
 export function createCamera() {
-  return { yaw: 0.62, pitch: 0.42, zoom: 1 };
+  // Камера смотрит вдоль вектора (1, 1, 0.7): экранная плоскость ему
+  // перпендикулярна. yaw = 45° (x₁ и x₂ симметричны), pitch = arctan(0.7/√2).
+  const v = Math.hypot(1, 1, 0.7);
+  return { yaw: Math.PI / 4, pitch: Math.asin(0.7 / v), zoom: 1 };
 }
 
 /** Границы данных по трём осям: [[min, max] × 3] с небольшим запасом. */
@@ -34,30 +37,33 @@ export function dataBounds(points, extra = []) {
 
 /**
  * Проекция точки мира в пиксели холста.
- * Нормировка в куб [−1, 1]³ по границам данных, затем орбитальное вращение
- * (yaw вокруг вертикали x₃, pitch вокруг горизонтальной оси экрана) и слабая
+ * Координаты центрируются и делятся на один общий масштаб (углы и
+ * расстояния между точками не искажаются), затем — орбитальная камера:
+ * yaw вокруг вертикали x₃, подъём на pitch; направление взгляда ∥ (1, 1, 0.7),
+ * поэтому экранная плоскость перпендикулярна этому вектору. Слабая
  * перспектива. Возвращает { x, y, depth, persp }.
  */
 export function makeProjector(cam, bounds, width, height, dpr) {
   const center = bounds.map(([lo, hi]) => (lo + hi) / 2);
   const half = bounds.map(([lo, hi]) => (hi - lo) / 2);
+  const unit = Math.max(half[0], half[1], half[2], 1e-9);
   const cosY = Math.cos(cam.yaw);
   const sinY = Math.sin(cam.yaw);
   const cosP = Math.cos(cam.pitch);
   const sinP = Math.sin(cam.pitch);
-  const scale = Math.min(width, height) * 0.38 * cam.zoom;
+  const scale = Math.min(width, height) * 0.36 * cam.zoom;
   const cx = width / 2 * dpr;
   const cy = height / 2 * dpr;
   const CAM_DIST = 3.4;
 
   return (p) => {
-    const q = [0, 1, 2].map((d) => (p[d] - center[d]) / half[d]);
-    // Орбитальная камера: yaw вокруг вертикали x₃, затем подъём на pitch.
+    const q = [0, 1, 2].map((d) => (p[d] - center[d]) / unit);
     // a1 — горизонтальная составляющая «от камеры», a2 — вправо на экране.
     const a1 = q[0] * cosY + q[1] * sinY;
     const a2 = -q[0] * sinY + q[1] * cosY;
     const up = -a1 * sinP + q[2] * cosP;
-    const depth = a1 * cosP + q[2] * sinP;
+    // depth растёт от камеры: камера стоит в направлении (1, 1, 0.7).
+    const depth = -(a1 * cosP + q[2] * sinP);
     const persp = CAM_DIST / (CAM_DIST + depth);
     return {
       x: cx + a2 * scale * persp,
@@ -88,8 +94,8 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
 
   ctx.clearRect(0, 0, width * dpr, height * dpr);
 
-  // Дно куба: лёгкая сетка по осям x₁ и x₂.
-  const floor = (p) => project([p[0], p[1], bounds[2][0]]);
+  // Сетка на координатной плоскости z = 0 (оси пересекаются в нуле).
+  const floor = (p) => project([p[0], p[1], 0]);
   ctx.lineWidth = 1 * dpr;
   ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
   for (const v of niceTicks(bounds[0][0], bounds[0][1])) {
@@ -109,24 +115,22 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
     ctx.stroke();
   }
 
-  // Оси из угла (min x₁, min x₂, min x₃): линия, деления, подпись на конце.
-  const axisCorner = [bounds[0][0], bounds[1][0], bounds[2][0]];
-  const axisEnds = [
-    [bounds[0][1], bounds[1][0], bounds[2][0]],
-    [bounds[0][0], bounds[1][1], bounds[2][0]],
-    [bounds[0][0], bounds[1][0], bounds[2][1]],
-  ];
-  const tickLists = [
-    niceTicks(bounds[0][0], bounds[0][1]),
-    niceTicks(bounds[1][0], bounds[1][1]),
-    niceTicks(bounds[2][0], bounds[2][1]),
-  ];
+  // Оси выходят из начала координат (0, 0, 0) и тянутся в сторону данных.
+  const origin = [0, 0, 0];
+  const axisEnds = [0, 1, 2].map((d) => {
+    const at = [0, 0, 0];
+    at[d] = bounds[d][1] >= 0 ? bounds[d][1] : bounds[d][0];
+    return at;
+  });
+  const tickLists = axisEnds.map((end, d) =>
+    niceTicks(Math.min(0, end[d]), Math.max(0, end[d])),
+  );
 
   const fontBase = getComputedStyle(document.documentElement)
     .getPropertyValue("--nn-font") || "sans-serif";
 
   for (let d = 0; d < 3; d++) {
-    const a = project(axisCorner);
+    const a = project(origin);
     const z = project(axisEnds[d]);
     const dx = z.x - a.x;
     const dy = z.y - a.y;
@@ -148,7 +152,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const v of tickLists[d]) {
-      const at = axisCorner.slice();
+      const at = origin.slice();
       at[d] = v;
       const t = project(at);
       ctx.strokeStyle = "rgba(100, 116, 139, 0.75)";
@@ -157,9 +161,8 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
       ctx.moveTo(t.x, t.y);
       ctx.lineTo(t.x + nx * 5 * dpr, t.y + ny * 5 * dpr);
       ctx.stroke();
-      // Подпись первого деления (min) пропускается: у угла она налипает на
-      // подпись соседней оси; само деление остаётся.
-      if (v !== tickLists[d][0]) {
+      // «0» в начале координат подписан один раз — иначе три надписи налипают.
+      if (v !== 0) {
         ctx.fillStyle = "rgba(100, 116, 139, 0.85)";
         ctx.fillText(
           String(v),
