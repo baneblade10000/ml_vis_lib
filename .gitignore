@@ -61,3 +61,9 @@ Thumbs.db
 
 # Local pnpm store (machine-specific cache)
 .pnpm-store/
+
+# Draft report (not part of the repo)
+report.md
+
+# Delivered materials as sent (ported copies live in packages/playground/public/)
+/lottery/

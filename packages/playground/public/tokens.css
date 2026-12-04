@@ -15,6 +15,9 @@
   --nn-cyan: #3457a3;
   --nn-crimson: #dc263a;
   --nn-crimson-soft: rgba(220, 38, 58, 0.12);
+  --nn-green: #16a34a;
+  --nn-green-hover: #15803d;
+  --nn-amber: #f59e0b;
 
   --nn-bg: #f1f5f9;
   --nn-bg-gradient: linear-gradient(145deg, #f8fafc 0%, #e8f4fc 45%, #f1f5f9 100%);

@@ -27,6 +27,10 @@ export type PlaygroundMessages = {
   vizWnnPlaygroundDescription: string;
   wnnTabData: string;
   wnnTabViz: string;
+  vizLotteryPlaygroundTitle: string;
+  vizLotteryPlaygroundDescription: string;
+  lotteryTabData: string;
+  lotteryTabViz: string;
   transformerFlowTabTraining: string;
   transformerFlowTabBuilder: string;
   transformerFlowTabData: string;
@@ -81,6 +85,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Classification with WNN: per-class networks, window masks P, projection planes and the distance vector.",
     wnnTabData: "Data",
     wnnTabViz: "Visualization",
+    vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
+    vizLotteryPlaygroundDescription:
+      "Iterative magnitude pruning: train a dense network, cut low-magnitude weights and compare the rewound ticket W₀ against a random reinit W₀'.",
+    lotteryTabData: "Data",
+    lotteryTabViz: "Experiment",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -135,6 +144,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizWnnPlaygroundDescription: "Классификации с помощью WNN",
     wnnTabData: "Данные",
     wnnTabViz: "Визуализация",
+    vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
+    vizLotteryPlaygroundDescription:
+      "Итеративный прунинг по величине весов: плотная сеть, поиск разреженного «выигрышного билета» W₀ и сравнение со случайной реинициализацией W₀'.",
+    lotteryTabData: "Данные",
+    lotteryTabViz: "Эксперимент",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",

@@ -18,6 +18,7 @@ export type VisualizationId =
   | "transformer-flow"
   | "ensemble-playground"
   | "wnn-playground"
+  | "lottery-playground"
   | "signal-lab";
 
 interface VisualizationBase {
@@ -180,6 +181,23 @@ export const visualizations: VisualizationEntry[] = [
       tabs: [
         { id: "data", labelKey: "wnnTabData" },
         { id: "viz", labelKey: "wnnTabViz" },
+      ],
+    },
+  },
+  {
+    id: "lottery-playground",
+    path: "/viz/lottery-playground",
+    titleKey: "vizLotteryPlaygroundTitle",
+    descriptionKey: "vizLotteryPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header.
+    embeddedPage: {
+      src: "lottery.html#embedded",
+      title: "Lottery Ticket Hypothesis",
+      defaultTab: "viz",
+      tabs: [
+        { id: "data", labelKey: "lotteryTabData" },
+        { id: "viz", labelKey: "lotteryTabViz" },
       ],
     },
   },
