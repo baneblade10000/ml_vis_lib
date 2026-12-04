@@ -19,6 +19,7 @@ export type VisualizationId =
   | "ensemble-playground"
   | "wnn-playground"
   | "lottery-playground"
+  | "approx-playground"
   | "signal-lab";
 
 interface VisualizationBase {
@@ -198,6 +199,23 @@ export const visualizations: VisualizationEntry[] = [
       tabs: [
         { id: "data", labelKey: "lotteryTabData" },
         { id: "viz", labelKey: "lotteryTabViz" },
+      ],
+    },
+  },
+  {
+    id: "approx-playground",
+    path: "/viz/approx-playground",
+    titleKey: "vizApproxPlaygroundTitle",
+    descriptionKey: "vizApproxPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header.
+    embeddedPage: {
+      src: "approx.html#embedded",
+      title: "Конструктивная аппроксимация",
+      defaultTab: "viz",
+      tabs: [
+        { id: "data", labelKey: "approxTabData" },
+        { id: "viz", labelKey: "approxTabViz" },
       ],
     },
   },

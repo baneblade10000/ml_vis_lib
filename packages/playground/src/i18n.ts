@@ -31,6 +31,10 @@ export type PlaygroundMessages = {
   vizLotteryPlaygroundDescription: string;
   lotteryTabData: string;
   lotteryTabViz: string;
+  vizApproxPlaygroundTitle: string;
+  vizApproxPlaygroundDescription: string;
+  approxTabData: string;
+  approxTabViz: string;
   transformerFlowTabTraining: string;
   transformerFlowTabBuilder: string;
   transformerFlowTabData: string;
@@ -90,6 +94,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Iterative magnitude pruning: train a dense network, cut low-magnitude weights and compare the rewound ticket W₀ against a random reinit W₀'.",
     lotteryTabData: "Data",
     lotteryTabViz: "Experiment",
+    vizApproxPlaygroundTitle: "Constructive approximation",
+    vizApproxPlaygroundDescription:
+      "A 1–N–1 network builds a curve out of shifted activation functions: step bars stacked into the sum, greedy neuron adding and training of the shifts.",
+    approxTabData: "Data",
+    approxTabViz: "Approximation",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -149,6 +158,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Итеративный прунинг по величине весов: плотная сеть, поиск разреженного «выигрышного билета» W₀ и сравнение со случайной реинициализацией W₀'.",
     lotteryTabData: "Данные",
     lotteryTabViz: "Эксперимент",
+    vizApproxPlaygroundTitle: "Конструктивная аппроксимация",
+    vizApproxPlaygroundDescription:
+      "Сеть 1–N–1 собирает кривую из смещённых функций активации: столбики-ступени, сложенные в сумму, жадное добавление нейронов и обучение сдвигов.",
+    approxTabData: "Данные",
+    approxTabViz: "Аппроксимация",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",
