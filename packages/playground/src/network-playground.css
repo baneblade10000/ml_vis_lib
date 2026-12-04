@@ -65,22 +65,11 @@
 
 .catalog-intro-head {
   display: grid;
-  grid-template-columns: minmax(min-content, 1fr) minmax(160px, 340px) auto auto;
+  grid-template-columns: minmax(160px, 340px) auto auto;
+  justify-content: start;
   align-items: center;
   gap: 1rem 1.5rem;
   margin-bottom: 0.5rem;
-}
-
-.catalog-intro-head h2 {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  height: 2rem;
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--nn-text);
 }
 
 .catalog-intro-head .locale-switcher {
@@ -205,6 +194,7 @@
 }
 
 .catalog-tree-node,
+.catalog-section-node,
 .catalog-viz-node {
   transition:
     opacity var(--nn-transition),
@@ -213,6 +203,7 @@
 }
 
 .catalog-tree-node.is-dimmed,
+.catalog-section-node.is-dimmed,
 .catalog-viz-node.is-dimmed {
   opacity: 0.16;
 }
@@ -226,46 +217,35 @@
   stroke-width: 2.4;
 }
 
-/* Root of the knowledge tree. */
-.catalog-root-node {
-  display: flex;
-  align-items: center;
-  width: 250px;
-  padding: 20px 22px;
-  background: var(--nn-text);
-  border-radius: var(--nn-radius-lg);
-  box-shadow: var(--nn-shadow-lg);
-}
-
-.catalog-root-node-label {
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: #ffffff;
-}
-
-/* Section hubs (level 1). */
+/* Section containers: a big theme block; subtopics are React Flow children
+   positioned inside by catalog/layout.ts (18px side padding, 46px header). */
 .catalog-section-node {
+  width: 100%;
+  height: 100%;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 264px;
-  padding: 14px 16px;
+  flex-direction: column;
   background: var(--nn-surface);
   border: 2px solid var(--topic-accent);
   border-radius: var(--nn-radius-lg);
   box-shadow: var(--nn-shadow-md);
-  cursor: pointer;
-}
-
-.catalog-section-node:hover {
-  box-shadow: var(--nn-shadow-lg);
+  overflow: hidden;
 }
 
 .catalog-section-node.is-matched {
   box-shadow:
     0 0 0 4px var(--topic-accent-soft),
     var(--nn-shadow-md);
+}
+
+.catalog-section-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 16px;
+  background: var(--topic-accent-soft);
+  border-bottom: 1px solid var(--nn-border);
 }
 
 .catalog-node-dot {
@@ -285,26 +265,15 @@
   text-overflow: ellipsis;
 }
 
-.catalog-section-node-meta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.catalog-section-node-count {
   margin-left: auto;
   flex-shrink: 0;
-}
-
-.catalog-section-node-count {
   padding: 2px 9px;
-  background: var(--topic-accent-soft);
+  background: var(--nn-surface);
   border-radius: var(--nn-radius-full);
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--topic-accent);
-}
-
-.catalog-section-node-chevron {
-  font-size: 0.8rem;
-  color: var(--nn-text-muted);
 }
 
 /* Subtopics (level 2): solid when they already have visualizations, dashed when planned. */
@@ -395,62 +364,87 @@
   color: var(--nn-text-secondary);
 }
 
-.catalog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: 1rem;
+/* Flat hierarchical list of the knowledge tree, styled like a compact book's
+   table of contents: one narrow left-hugging column, numbered sections,
+   indented numbered subtopics, viz links inline right after the title. */
+.catalog-outline {
+  margin-top: 1rem;
+  max-width: 40rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.catalog-outline-topic {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--nn-text);
+}
+
+.catalog-outline-number {
+  flex-shrink: 0;
+  color: var(--nn-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-outline-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.catalog-card {
+.catalog-outline-entry {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  min-height: 100%;
-  padding: 1.25rem 1.375rem;
-  background: var(--nn-surface);
-  border: 1px solid var(--nn-border);
-  border-radius: var(--nn-radius-lg);
-  box-shadow: var(--nn-shadow-sm);
-  color: inherit;
-  text-decoration: none;
-  transition:
-    border-color var(--nn-transition),
-    box-shadow var(--nn-transition),
-    transform var(--nn-transition);
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.14rem 0 0.14rem 1.45rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 
-.catalog-card:hover {
-  border-color: rgba(52, 87, 163, 0.35);
-  box-shadow: var(--nn-shadow-md);
-  transform: translateY(-2px);
+.catalog-outline-body {
+  min-width: 0;
 }
 
-.catalog-card-body h3 {
-  margin: 0 0 0.5rem;
-  font-size: 1.0625rem;
-  font-weight: 600;
+.catalog-outline-label {
   color: var(--nn-text);
 }
 
-.catalog-card-body p {
-  margin: 0;
+/* A subtopic without visualizations is a planned branch, like a ghost node
+   in the graph view. */
+.catalog-outline-entry.is-planned .catalog-outline-label {
   color: var(--nn-text-secondary);
-  font-size: 0.875rem;
-  line-height: 1.55;
 }
 
-.catalog-card-action {
-  align-self: flex-start;
-  padding: 0.375rem 0.875rem;
-  border-radius: var(--nn-radius-full);
-  background: var(--nn-accent-soft);
+.catalog-outline-links {
+  display: inline;
+}
+
+/* A middot separates the title from its links, and links from each other. */
+.catalog-outline-links::before {
+  content: "·";
+  margin: 0 0.45rem;
+  color: var(--nn-text-secondary);
+}
+
+.catalog-outline-link + .catalog-outline-link::before {
+  content: "·";
+  margin: 0 0.45rem;
+  color: var(--nn-text-secondary);
+}
+
+.catalog-outline-link {
   color: var(--nn-accent);
-  font-size: 0.8125rem;
   font-weight: 600;
+  text-decoration: none;
+}
+
+.catalog-outline-link:hover {
+  text-decoration: underline;
 }
 
 .catalog-back {

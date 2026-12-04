@@ -1,12 +1,13 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { withAlpha, type CatalogNodeKind } from "./layout";
+import { withAlpha, type CatalogAnchor, type CatalogNodeKind } from "./layout";
 
 export interface TreeNodeData extends Record<string, unknown> {
   kind: CatalogNodeKind;
   label: string;
   accent: string;
+  /** Subtopics only: a planned branch without visualizations. */
   ghost: boolean;
-  collapsed: boolean;
+  /** Visualizations in the subtree; the header badge for sections. */
   vizCount: number;
   dimmed: boolean;
   matched: boolean;
@@ -22,25 +23,25 @@ export interface VizCardData extends Record<string, unknown> {
   matched: boolean;
 }
 
-export type CatalogTreeFlowNode = Node<TreeNodeData, "root" | "section" | "subtopic">;
+export type CatalogTreeFlowNode = Node<TreeNodeData, "section" | "subtopic">;
 export type CatalogVizFlowNode = Node<VizCardData, "viz">;
 
-export function RootFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
-  return (
-    <div
-      className="catalog-tree-node catalog-root-node"
-      style={{ "--topic-accent": data.accent } as React.CSSProperties}
-    >
-      <Handle type="source" position={Position.Right} className="catalog-graph-handle" />
-      <span className="catalog-root-node-label">{data.label}</span>
-    </div>
-  );
-}
+const ANCHOR_POSITION: Record<CatalogAnchor, Position> = {
+  top: Position.Top,
+  right: Position.Right,
+  bottom: Position.Bottom,
+  left: Position.Left,
+};
 
+/**
+ * A section container. Its subtopics and cards are separate React Flow nodes
+ * parented to this one, so the body stays empty here — only the header band.
+ * Hidden handles on every border anchor the progression edges to containers.
+ */
 export function SectionFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
   return (
     <div
-      className={`catalog-tree-node catalog-section-node${data.dimmed ? " is-dimmed" : ""}${data.matched ? " is-matched" : ""}`}
+      className={`catalog-section-node${data.dimmed ? " is-dimmed" : ""}${data.matched ? " is-matched" : ""}`}
       style={
         {
           "--topic-accent": data.accent,
@@ -48,14 +49,31 @@ export function SectionFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
         } as React.CSSProperties
       }
     >
-      <Handle type="target" position={Position.Left} className="catalog-graph-handle" />
-      <Handle type="source" position={Position.Right} className="catalog-graph-handle" />
-      <span className="catalog-node-dot" />
-      <span className="catalog-section-node-label">{data.label}</span>
-      <span className="catalog-section-node-meta">
-        <span className="catalog-section-node-count">{data.vizCount}</span>
-        <span className="catalog-section-node-chevron">{data.collapsed ? "▸" : "▾"}</span>
-      </span>
+      {(["top", "right", "bottom", "left"] as const).map((side) => (
+        <Handle
+          key={`source-${side}`}
+          id={side}
+          type="source"
+          position={ANCHOR_POSITION[side]}
+          className="catalog-graph-handle"
+        />
+      ))}
+      {(["top", "right", "bottom", "left"] as const).map((side) => (
+        <Handle
+          key={`target-${side}`}
+          id={side}
+          type="target"
+          position={ANCHOR_POSITION[side]}
+          className="catalog-graph-handle"
+        />
+      ))}
+      <div className="catalog-section-head">
+        <span className="catalog-node-dot" />
+        <span className="catalog-section-node-label">{data.label}</span>
+        {data.vizCount > 0 && (
+          <span className="catalog-section-node-count">{data.vizCount}</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -72,10 +90,8 @@ export function SubtopicFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
       }
       title={data.ghost ? data.ghostHint : undefined}
     >
-      <Handle type="target" position={Position.Left} className="catalog-graph-handle" />
       <span className="catalog-subtopic-node-label">{data.label}</span>
       {data.vizCount > 0 && <span className="catalog-subtopic-node-count">{data.vizCount}</span>}
-      <Handle type="source" position={Position.Right} className="catalog-graph-handle" />
     </div>
   );
 }
@@ -83,7 +99,7 @@ export function SubtopicFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
 export function VizFlowNode({ data }: NodeProps<CatalogVizFlowNode>) {
   return (
     <div
-      className={`catalog-tree-node catalog-viz-node${data.matched ? " is-highlighted" : ""}${data.dimmed ? " is-dimmed" : ""}`}
+      className={`catalog-viz-node${data.matched ? " is-highlighted" : ""}${data.dimmed ? " is-dimmed" : ""}`}
       style={
         {
           "--topic-accent": data.accent,
@@ -91,7 +107,6 @@ export function VizFlowNode({ data }: NodeProps<CatalogVizFlowNode>) {
         } as React.CSSProperties
       }
     >
-      <Handle type="target" position={Position.Left} className="catalog-graph-handle" />
       <h4 className="catalog-viz-node-title">{data.title}</h4>
       <p className="catalog-viz-node-description">{data.description}</p>
     </div>
@@ -99,7 +114,6 @@ export function VizFlowNode({ data }: NodeProps<CatalogVizFlowNode>) {
 }
 
 export const catalogNodeTypes = {
-  root: RootFlowNode,
   section: SectionFlowNode,
   subtopic: SubtopicFlowNode,
   viz: VizFlowNode,

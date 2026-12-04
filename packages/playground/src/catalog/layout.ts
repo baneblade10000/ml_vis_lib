@@ -1,5 +1,5 @@
 import { getVisualizationById, type VisualizationId } from "../visualizations";
-import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
+import { SECTION_LINKS, catalogKnowledgeTree } from "./tree";
 
 export function withAlpha(hex: string, alpha: number): string {
   const value = hex.replace("#", "");
@@ -10,109 +10,191 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export type CatalogNodeKind = "root" | "section" | "subtopic";
+export type CatalogNodeKind = "section" | "subtopic";
 
+/** A section rendered as a container block on the canvas. */
+export interface CatalogSectionPlacement {
+  id: string;
+  kind: "section";
+  accent: string;
+  /** Visualizations in the whole subtree — shown on the container header. */
+  vizCount: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * A subtopic placed inside its section container. x/y are relative to the
+ * container's top-left corner (React Flow `parentId` children).
+ */
 export interface CatalogTreePlacement {
   id: string;
-  parentId: string | null;
-  kind: CatalogNodeKind;
+  containerId: string;
+  kind: "subtopic";
   accent: string;
-  /** Sections only: whether the subtree is folded away. */
-  collapsed: boolean;
   /** Number of visualization cards hanging off this node. */
   vizCount: number;
   x: number;
   y: number;
 }
 
+/** A visualization card inside its section container, under its subtopic row. */
 export interface CatalogVizCardPlacement {
   vizId: VisualizationId;
   nodeId: string;
+  containerId: string;
   accent: string;
   x: number;
   y: number;
 }
 
+/** Container border an edge attaches to (handle id on the section node). */
+export type CatalogAnchor = "top" | "right" | "bottom" | "left";
+
+/** A progression edge between two section containers. */
+export interface CatalogSectionLink {
+  source: string;
+  target: string;
+  sourceAnchor: CatalogAnchor;
+  targetAnchor: CatalogAnchor;
+  accent: string;
+}
+
 export interface CatalogTreeLayout {
+  containers: CatalogSectionPlacement[];
   nodes: CatalogTreePlacement[];
   cards: CatalogVizCardPlacement[];
-  /** Parent→child pairs (node ids) and node→card pairs, in draw order. */
-  edges: Array<{ source: string; target: string; accent: string; toCard: boolean }>;
+  links: CatalogSectionLink[];
 }
 
-/* Columns by depth: root → sections → subtopics → visualization cards. */
-const COLUMN_X = [0, 470, 1030, 1590];
-const SLOT_HEIGHT = 64;
-/** CSS heights of the node boxes (keep in sync with network-playground.css). */
+/* Container geometry (keep in sync with network-playground.css). */
+const CONTAINER_PAD = 18;
+const HEADER_HEIGHT = 46;
+const HEADER_GAP = 12;
+/** Columns by depth: section containers → subtopics → visualization cards. */
+const SUBTOPIC_WIDTH = 300;
 const SUBTOPIC_HEIGHT = 46;
+const SUBTOPIC_GAP = 12;
+const CARD_WIDTH = 268;
 const CARD_HEIGHT = 88;
-const CARD_STACK_GAP = 8;
+const CARD_GAP = 8;
+const CARD_INDENT = 16;
+/** Masonry: containers flow left → right in rows of four. */
+const COLUMNS = 4;
+const CONTAINER_GAP = 80;
 
-function vizCountOf(node: CatalogTreeNode): number {
-  return node.vizIds?.length ?? 0;
-}
+export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };
+export const CARD_SIZE = { width: CARD_WIDTH, height: CARD_HEIGHT };
 
 /**
- * Deterministic tidy-tree layout (left → right). Leaves take consecutive
- * vertical slots; every parent is centered on its children. A collapsed
- * section behaves like a leaf. Visualization cards occupy extra slots
- * right of their node.
+ * Vertical rhythm inside a container, shared with the measured restack in
+ * CatalogTopicGraph.tsx: content starts under the header, a card hangs 8px
+ * under its row, everything else is 12px apart, pad the bottom.
+ */
+export const CONTAINER_STACK = {
+  contentTop: HEADER_HEIGHT + HEADER_GAP,
+  cardGap: CARD_GAP,
+  subtopicGap: SUBTOPIC_GAP,
+  bottomPad: CONTAINER_PAD,
+};
+
+/**
+ * Grid of section containers: each big theme becomes a block, its subtopics
+ * and their visualization cards live inside. The root of the knowledge tree
+ * is not drawn. Containers flow left → right in fixed-size rows, each row
+ * starting below the tallest container of the previous one.
  */
 export function computeKnowledgeTreeLayout(
-  collapsed: Set<string>,
   resolveViz: (vizId: VisualizationId) => { exists: boolean } = (id) => ({ exists: getVisualizationById(id) !== undefined }),
 ): CatalogTreeLayout {
+  const containers: CatalogSectionPlacement[] = [];
   const nodes: CatalogTreePlacement[] = [];
   const cards: CatalogVizCardPlacement[] = [];
-  const edges: CatalogTreeLayout["edges"] = [];
-  let slot = 0;
-  const root = catalogKnowledgeTree;
 
-  const walk = (
-    node: CatalogTreeNode,
-    depth: number,
-    parentId: string | null,
-    inheritedAccent: string,
-  ): number => {
-    const accent = node.accent ?? inheritedAccent;
-    const kind: CatalogNodeKind = depth === 0 ? "root" : depth === 1 ? "section" : "subtopic";
-    const children = node.children ?? [];
-    const isCollapsed = kind === "section" && collapsed.has(node.id);
-    const x = COLUMN_X[Math.min(depth, COLUMN_X.length - 2)];
+  const sections = catalogKnowledgeTree.children ?? [];
+  const containerWidth = CONTAINER_PAD * 2 + SUBTOPIC_WIDTH;
 
-    if (children.length > 0 && !isCollapsed) {
-      const childYs = children.map((child) => walk(child, depth + 1, node.id, accent));
-      const y = (Math.min(...childYs) + Math.max(...childYs)) / 2;
-      nodes.push({ id: node.id, parentId, kind, accent, collapsed: false, vizCount: vizCountOf(node), x, y });
-      for (const child of children) edges.push({ source: node.id, target: child.id, accent, toCard: false });
-      return y;
+  let column = 0;
+  let rowY = 0;
+  let nextRowY = 0;
+
+  for (const section of sections) {
+    if (column === COLUMNS) {
+      column = 0;
+      rowY = nextRowY;
     }
+    const accent = section.accent ?? "#334155";
+    const x = column * (containerWidth + CONTAINER_GAP);
 
-    const count = vizCountOf(node);
-    const ownY = slot * SLOT_HEIGHT;
-    slot += 1;
-    nodes.push({
-      id: node.id,
-      parentId,
-      kind,
+    // Stack rows inside the container: a subtopic takes one slot, its cards
+    // indent below it, gaps collapse before the bottom padding.
+    let cursorY = HEADER_HEIGHT + HEADER_GAP;
+    let subtreeViz = 0;
+    for (const subtopic of section.children ?? []) {
+      const vizIds = subtopic.vizIds ?? [];
+      subtreeViz += vizIds.length;
+      nodes.push({
+        id: subtopic.id,
+        containerId: section.id,
+        kind: "subtopic",
+        accent,
+        vizCount: vizIds.length,
+        x: CONTAINER_PAD,
+        y: cursorY,
+      });
+      cursorY += SUBTOPIC_HEIGHT;
+      for (const vizId of vizIds) {
+        if (!resolveViz(vizId).exists) continue;
+        cursorY += CARD_GAP;
+        cards.push({
+          vizId,
+          nodeId: subtopic.id,
+          containerId: section.id,
+          accent,
+          x: CONTAINER_PAD + CARD_INDENT,
+          y: cursorY,
+        });
+        cursorY += CARD_HEIGHT;
+      }
+      cursorY += SUBTOPIC_GAP;
+    }
+    const height = cursorY - SUBTOPIC_GAP + CONTAINER_PAD;
+
+    containers.push({
+      id: section.id,
+      kind: "section",
       accent,
-      collapsed: isCollapsed,
-      vizCount: count,
+      vizCount: subtreeViz,
       x,
-      y: ownY,
+      y: rowY,
+      width: containerWidth,
+      height,
     });
 
-    for (let index = 0; index < count; index += 1) {
-      const vizId = node.vizIds![index];
-      if (!resolveViz(vizId).exists) continue;
-      // First card is center-aligned with its subtopic row, extras stack below.
-      const y = ownY + (SUBTOPIC_HEIGHT - CARD_HEIGHT) / 2 + index * (CARD_HEIGHT + CARD_STACK_GAP);
-      cards.push({ vizId, nodeId: node.id, accent, x: COLUMN_X[3], y });
-      edges.push({ source: node.id, target: vizId, accent, toCard: true });
-    }
-    return ownY;
-  };
+    nextRowY = Math.max(nextRowY, rowY + height + CONTAINER_GAP);
+    column += 1;
+  }
 
-  walk(root, 0, null, "#334155");
-  return { nodes, cards, edges };
+  // Progression edges between containers: attach to the facing borders —
+  // left↔right inside a row, bottom→top across rows — so curves run through
+  // the gaps instead of over neighbouring containers.
+  const containerById = new Map(containers.map((c) => [c.id, c]));
+  const links: CatalogSectionLink[] = [];
+  for (const link of SECTION_LINKS) {
+    const from = containerById.get(link.from);
+    const to = containerById.get(link.to);
+    if (!from || !to) continue;
+    let sourceAnchor: CatalogAnchor;
+    let targetAnchor: CatalogAnchor;
+    if (Math.abs(from.y - to.y) < 1) {
+      [sourceAnchor, targetAnchor] = to.x > from.x ? ["right", "left"] : ["left", "right"];
+    } else {
+      [sourceAnchor, targetAnchor] = to.y > from.y ? ["bottom", "top"] : ["top", "bottom"];
+    }
+    links.push({ source: from.id, target: to.id, sourceAnchor, targetAnchor, accent: from.accent });
+  }
+
+  return { containers, nodes, cards, links };
 }

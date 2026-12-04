@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Background,
   Controls,
   ReactFlow,
   ReactFlowProvider,
-  useEdgesState,
   useNodesState,
   useReactFlow,
   type Edge,
+  type NodeChange,
   type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -16,7 +16,13 @@ import { useI18n } from "@ml-vis/react";
 import { playgroundMessages, usePlaygroundT } from "../i18n";
 import { getVisualizationById, visualizations, type VisualizationId } from "../visualizations";
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
-import { computeKnowledgeTreeLayout, withAlpha } from "./layout";
+import {
+  CARD_SIZE,
+  CONTAINER_STACK,
+  SUBTOPIC_SIZE,
+  computeKnowledgeTreeLayout,
+  withAlpha,
+} from "./layout";
 import { searchCatalog } from "./search";
 import {
   catalogNodeTypes,
@@ -70,9 +76,14 @@ function collectTree(
   for (const child of node.children ?? []) collectTree(child, depth + 1, visit);
 }
 
-function buildGraph(locale: "en" | "ru", query: string, collapsed: Set<string>): BuiltGraph {
+/**
+ * Grid of section containers. Subtopics and cards are React Flow children of
+ * their container (`parentId`), so positions are container-relative and
+ * dragging a container carries its content along.
+ */
+function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   const messages = playgroundMessages[locale];
-  const layout = computeKnowledgeTreeLayout(collapsed);
+  const layout = computeKnowledgeTreeLayout();
   const { searching, matchedNodes, matchedViz, lit } = searchCatalog(locale, query);
 
   const labels = new Map<string, string>();
@@ -84,24 +95,34 @@ function buildGraph(locale: "en" | "ru", query: string, collapsed: Set<string>):
   const isNodeDimmed = (id: string) => searching && !lit.has(id);
   const isCardDimmed = (cardNodeId: string) => searching && !lit.has(cardNodeId);
 
-  // Known CSS box sizes: lets React Flow lay out and fit the view without
-  // waiting for DOM measurement (which some embedded webviews never deliver).
-  const NODE_SIZE: Record<string, { width: number; height: number }> = {
-    root: { width: 250, height: 64 },
-    section: { width: 264, height: 52 },
-    subtopic: { width: 300, height: 46 },
-    viz: { width: 268, height: 88 },
-  };
-
   const nodes: CatalogFlowNode[] = [];
+
+  for (const container of layout.containers) {
+    const data: TreeNodeData = {
+      kind: "section",
+      label: labels.get(container.id) ?? container.id,
+      accent: container.accent,
+      ghost: false,
+      vizCount: container.vizCount,
+      dimmed: isNodeDimmed(container.id),
+      matched: searching && matchedNodes.has(container.id),
+    };
+    nodes.push({
+      id: container.id,
+      type: "section",
+      position: { x: container.x, y: container.y },
+      width: container.width,
+      height: container.height,
+      data,
+    });
+  }
 
   for (const placement of layout.nodes) {
     const data: TreeNodeData = {
-      kind: placement.kind,
+      kind: "subtopic",
       label: labels.get(placement.id) ?? placement.id,
       accent: placement.accent,
-      ghost: placement.kind === "subtopic" && placement.vizCount === 0,
-      collapsed: placement.collapsed,
+      ghost: placement.vizCount === 0,
       vizCount: placement.vizCount,
       dimmed: isNodeDimmed(placement.id),
       matched: searching && matchedNodes.has(placement.id),
@@ -112,9 +133,14 @@ function buildGraph(locale: "en" | "ru", query: string, collapsed: Set<string>):
     };
     nodes.push({
       id: placement.id,
-      type: placement.kind,
+      type: "subtopic",
+      parentId: placement.containerId,
+      extent: "parent",
+      draggable: false,
+      // Height is measured: React Flow reports it back and the restack pass
+      // re-stacks the rows (the declared sizes are estimates only).
+      width: SUBTOPIC_SIZE.width,
       position: { x: placement.x, y: placement.y },
-      ...NODE_SIZE[placement.kind],
       data,
     });
   }
@@ -132,43 +158,111 @@ function buildGraph(locale: "en" | "ru", query: string, collapsed: Set<string>):
     nodes.push({
       id: card.vizId,
       type: "viz",
+      parentId: card.containerId,
+      extent: "parent",
+      draggable: false,
+      width: CARD_SIZE.width,
       position: { x: card.x, y: card.y },
-      ...NODE_SIZE.viz,
       data,
     });
   }
 
-  const edges: Edge[] = layout.edges.map((link) => ({
+  // Progression edges between section containers, dashed and tinted with the
+  // source theme's accent. Dimmed when neither end is lit by the search.
+  const edges: Edge[] = layout.links.map((link) => ({
     id: `${link.source}->${link.target}`,
     source: link.source,
     target: link.target,
+    sourceHandle: link.sourceAnchor,
+    targetHandle: link.targetAnchor,
     className:
-      searching && isNodeDimmed(link.source) && isNodeDimmed(link.target) && isCardDimmed(link.source)
-        ? "is-dimmed"
-        : undefined,
+      searching && !lit.has(link.source) && !lit.has(link.target) ? "is-dimmed" : undefined,
     style: {
-      stroke: link.source === catalogKnowledgeTree.id ? "#94a3b8" : withAlpha(link.accent, 0.55),
-      strokeWidth: link.toCard ? 1.6 : 1.8,
+      stroke: withAlpha(link.accent, 0.45),
+      strokeWidth: 1.6,
+      strokeDasharray: "7 7",
     },
   }));
 
-  return { nodes, edges, noMatches: searching && lit.size === 0, bounds: computeBounds(nodes) };
+  return { nodes, edges, noMatches: searching && lit.size === 0, bounds: computeBoundsFromNodes(nodes) };
 }
 
-function computeBounds(nodes: CatalogFlowNode[]): BuiltGraph["bounds"] {
+/**
+ * World-space footprint of the current nodes: children offset by their
+ * container. Uses React Flow's measurements when available, declared sizes
+ * as the fallback — so it works before the first measurement pass too.
+ */
+function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bounds"] {
+  const originById = new Map(flowNodes.map((node) => [node.id, node.position]));
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const node of nodes) {
-    const width = node.width ?? 268;
-    const height = node.height ?? 88;
-    minX = Math.min(minX, node.position.x);
-    minY = Math.min(minY, node.position.y);
-    maxX = Math.max(maxX, node.position.x + width);
-    maxY = Math.max(maxY, node.position.y + height);
+  for (const node of flowNodes) {
+    const origin = node.parentId ? originById.get(node.parentId) : undefined;
+    const x = (origin?.x ?? 0) + node.position.x;
+    const y = (origin?.y ?? 0) + node.position.y;
+    const width = node.measured?.width ?? node.width ?? 268;
+    const height = node.measured?.height ?? node.height ?? 88;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + width);
+    maxY = Math.max(maxY, y + height);
   }
   return { minX, minY, maxX, maxY };
+}
+
+/**
+ * Re-stack each container's rows with the heights React Flow measured in the
+ * DOM: cards wrap their descriptions, so the declared 88px is an estimate
+ * until the first measurement (and again when fonts settle). The canonical
+ * order is the current top-to-bottom order; returns null when nothing moved,
+ * so the dimension-change handler settles instead of looping.
+ */
+function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
+  const childHeight = (node: CatalogFlowNode) =>
+    node.measured?.height ?? (node.type === "viz" ? CARD_SIZE.height : SUBTOPIC_SIZE.height);
+
+  const indexById = new Map(flowNodes.map((node, index) => [node.id, index]));
+  const byParent = new Map<string, CatalogFlowNode[]>();
+  for (const node of flowNodes) {
+    if (!node.parentId) continue;
+    const siblings = byParent.get(node.parentId);
+    if (siblings) siblings.push(node);
+    else byParent.set(node.parentId, [node]);
+  }
+
+  let changed = false;
+  const next = [...flowNodes];
+  for (const [parentId, children] of byParent) {
+    const containerIndex = indexById.get(parentId);
+    const container = containerIndex === undefined ? undefined : flowNodes[containerIndex];
+    if (!container) continue;
+    const sorted = [...children].sort(
+      (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
+    );
+    let cursor = CONTAINER_STACK.contentTop;
+    sorted.forEach((child, index) => {
+      if (Math.abs(child.position.y - cursor) > 0.5) {
+        next[indexById.get(child.id)!] = {
+          ...child,
+          position: { ...child.position, y: cursor },
+        };
+        changed = true;
+      }
+      cursor += childHeight(child);
+      const nextChild = sorted[index + 1];
+      if (nextChild) {
+        cursor += nextChild.type === "viz" ? CONTAINER_STACK.cardGap : CONTAINER_STACK.subtopicGap;
+      }
+    });
+    const height = cursor - CONTAINER_STACK.subtopicGap + CONTAINER_STACK.bottomPad;
+    if (container.height === undefined || Math.abs(container.height - height) > 0.5) {
+      next[containerIndex!] = { ...container, height };
+      changed = true;
+    }
+  }
+  return changed ? next : null;
 }
 
 interface CatalogTopicGraphProps {
@@ -181,15 +275,17 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   const navigate = useNavigate();
   const rf = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
-  const { nodes: computedNodes, edges: computedEdges, noMatches, bounds } = useMemo(
-    () => buildGraph(locale, query, collapsed),
-    [locale, query, collapsed],
+  const { nodes: computedNodes, edges: computedEdges, noMatches, bounds: initialBounds } = useMemo(
+    () => buildGraph(locale, query),
+    [locale, query],
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(computedNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(computedEdges);
+
+  // Kept in a ref so the scheduled fit passes read the post-measurement
+  // bounds instead of the estimates this render closed over.
+  const boundsRef = useRef(initialBounds);
 
   // The canvas has a known CSS height, so the tree bounds alone determine the
   // fit viewport — React Flow's own fitView would wait for DOM measurement.
@@ -198,16 +294,32 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       const el = canvasRef.current;
       const width = el?.clientWidth || window.innerWidth - 64;
       const height = el?.clientHeight || Math.min(window.innerHeight * 0.62, 660);
-      const viewport = viewportForBounds(bounds, width, height);
+      const viewport = viewportForBounds(boundsRef.current, width, height);
       rf.setViewport(viewport, animated ? { duration: 420 } : undefined);
     },
-    [bounds, rf],
+    [rf],
+  );
+
+  // After React Flow measures a node, re-stack the containers so rows fit the
+  // real card heights and no content pokes out of a container.
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<CatalogFlowNode>[]) => {
+      onNodesChange(changes);
+      if (changes.some((change) => change.type === "dimensions")) {
+        setNodes((prev) => {
+          const stacked = stackChildren(prev);
+          if (stacked) boundsRef.current = computeBoundsFromNodes(stacked);
+          return stacked ?? prev;
+        });
+      }
+    },
+    [onNodesChange, setNodes],
   );
 
   const initialViewport = useMemo(
     () =>
       viewportForBounds(
-        bounds,
+        initialBounds,
         typeof window === "undefined" ? 1280 : window.innerWidth - 48,
         typeof window === "undefined" ? 620 : Math.min(window.innerHeight * 0.62, 660),
       ),
@@ -231,33 +343,25 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       timers.forEach((timer) => window.clearTimeout(timer));
       window.removeEventListener("resize", handleResize);
     };
-    // Re-fit when the tree footprint changes (fold/unfold), not on search/locale.
+    // Bounds only change with the catalog content, not per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapsed]);
+  }, []);
 
-  // Recomputed layouts keep dragged positions; labels refresh on locale change.
+  // Recomputed layouts keep dragged positions and measurements; labels
+  // refresh on locale change.
   useEffect(() => {
     setNodes((prev) => {
-      const posById = new Map(prev.map((node) => [node.id, node.position]));
+      const prevById = new Map(prev.map((node) => [node.id, node]));
       return computedNodes.map((node) => ({
         ...node,
-        position: posById.get(node.id) ?? node.position,
+        position: prevById.get(node.id)?.position ?? node.position,
+        measured: prevById.get(node.id)?.measured ?? node.measured,
       }));
     });
-    setEdges(computedEdges);
-  }, [computedNodes, computedEdges, setNodes, setEdges]);
+  }, [computedNodes, setNodes]);
 
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: CatalogFlowNode) => {
-      if (node.type === "section") {
-        setCollapsed((prev) => {
-          const next = new Set(prev);
-          if (next.has(node.id)) next.delete(node.id);
-          else next.add(node.id);
-          return next;
-        });
-        return;
-      }
       if (node.type === "viz") {
         const entry = getVisualizationById(node.id as VisualizationId);
         if (entry) navigate(entry.path);
@@ -271,10 +375,9 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       <div ref={canvasRef} className="catalog-graph-canvas">
         <ReactFlow
           nodes={nodes}
-          edges={edges}
+          edges={computedEdges}
           nodeTypes={catalogNodeTypes}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
+          onNodesChange={handleNodesChange}
           onNodeClick={onNodeClick}
           defaultViewport={initialViewport}
           minZoom={MIN_ZOOM}

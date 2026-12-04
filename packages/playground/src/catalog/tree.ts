@@ -110,6 +110,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "nn-regularization",
           label: { ru: "Регуляризация (dropout, L2)", en: "Regularization (dropout, L2)" },
+          vizIds: ["lottery-playground"],
         },
         {
           id: "nn-normalization",
@@ -225,3 +226,17 @@ export function findTreeNode(id: string, node: CatalogTreeNode = catalogKnowledg
   }
   return undefined;
 }
+
+/**
+ * Pedagogical progression between sections, drawn as dashed edges between
+ * the section containers in the graph view. «A → B» reads as «B builds on A».
+ */
+export const SECTION_LINKS: Array<{ from: string; to: string }> = [
+  { from: "basics", to: "classical" },
+  { from: "classical", to: "nn" },
+  { from: "nn", to: "cv" },
+  { from: "nn", to: "nlp" },
+  { from: "nn", to: "generative" },
+  { from: "nn", to: "rl" },
+  { from: "signals", to: "cv" },
+];

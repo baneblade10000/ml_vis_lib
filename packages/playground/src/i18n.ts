@@ -2,7 +2,6 @@ import { Locale } from "@ml-vis/core/i18n";
 
 export type PlaygroundMessages = {
   language: string;
-  catalogTitle: string;
   openVisualization: string;
   backToCatalog: string;
   vizComputationalGraphTitle: string;
@@ -37,6 +36,7 @@ export type PlaygroundMessages = {
   catalogViewList: string;
   catalogSearchPlaceholder: string;
   catalogSearchEmpty: string;
+  catalogOtherMatches: string;
   mobileStubService: string;
   mobileStubTitle: string;
   mobileStubBody: string;
@@ -48,7 +48,6 @@ export type PlaygroundMessages = {
 export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
   en: {
     language: "Language",
-    catalogTitle: "Visualizations",
     openVisualization: "Open",
     backToCatalog: "Back to catalog",
     vizComputationalGraphTitle: "Computational Graph",
@@ -91,6 +90,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogViewList: "List",
     catalogSearchPlaceholder: "Search…",
     catalogSearchEmpty: "Nothing found",
+    catalogOtherMatches: "Other matches",
     mobileStubService: "Interactive visualizations service",
     mobileStubTitle: "Access from mobile devices is not supported",
     mobileStubBody:
@@ -103,7 +103,6 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
   },
   ru: {
     language: "Язык",
-    catalogTitle: "Визуализации",
     openVisualization: "Открыть",
     backToCatalog: "Назад к каталогу",
     vizComputationalGraphTitle: "Вычислительный граф",
@@ -145,6 +144,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogViewList: "Список",
     catalogSearchPlaceholder: "Поиск…",
     catalogSearchEmpty: "Ничего не найдено",
+    catalogOtherMatches: "Другие совпадения",
     mobileStubService: "Сервис интерактивных визуализаций",
     mobileStubTitle: "Доступ с мобильных устройств ограничен",
     mobileStubBody:
