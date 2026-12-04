@@ -1,0 +1,1169 @@
+/* Градиентные методы на тестовых поверхностях.
+   Цвет — только из public/tokens.css: DOM берёт токены из style.css, canvas —
+   из palette.js; цвета методов заданы в style.css через --m и var(--nn-*). */
+
+'use strict';
+
+import { token, tokenRgb, rgba, rgbCss, mix } from './palette.js';
+
+const $ = id => document.getElementById(id);
+
+/* ---------- Поверхности ---------- */
+
+const SURFACES = {
+  rosenbrock: {
+    name: 'Розенброк',
+    formula: 'f(x, y) = (1 − x)² + 100·(y − x²)²',
+    info: 'Крутой изогнутый «овраг», классическая трудная поверхность. Минимум f = 0 в точке (1, 1).',
+    dom: [-2, -1, 2, 3],
+    log: true,
+    start: [-1.8, 2.4],
+    minima: [[1, 1]],
+    f: (x, y) => (1 - x) ** 2 + 100 * (y - x * x) ** 2,
+    g: (x, y) => [-2 * (1 - x) - 400 * x * (y - x * x), 200 * (y - x * x)],
+  },
+  rastrigin: {
+    name: 'Растригин',
+    formula: 'f(x, y) = 20 + x² + y² − 10·(cos 2πx + cos 2πy)',
+    info: 'Сотни локальных минимумов — методы застревают. Глобальный минимум f = 0 в точке (0, 0).',
+    dom: [-5.12, -5.12, 5.12, 5.12],
+    log: true,
+    start: [4.1, 4.6],
+    minima: [[0, 0]],
+    f: (x, y) => 20 + x * x + y * y - 10 * (Math.cos(2 * Math.PI * x) + Math.cos(2 * Math.PI * y)),
+    g: (x, y) => [2 * x + 20 * Math.PI * Math.sin(2 * Math.PI * x),
+                  2 * y + 20 * Math.PI * Math.sin(2 * Math.PI * y)],
+  },
+  ackley: {
+    name: 'Экли',
+    formula: 'f = −20·e^(−0.2·r) − e^((cos 2πx + cos 2πy)/2) + e + 20,   r = √((x² + y²)/2)',
+    info: 'Почти плоское «плато» с узким провалом: вдали от центра градиент исчезающе мал. Минимум f = 0 в точке (0, 0).',
+    dom: [-5, -5, 5, 5],
+    log: true,
+    start: [2.7, -3.5],
+    minima: [[0, 0]],
+    f: (x, y) => {
+      const r = Math.sqrt((x * x + y * y) / 2);
+      return -20 * Math.exp(-0.2 * r) - Math.exp((Math.cos(2 * Math.PI * x) + Math.cos(2 * Math.PI * y)) / 2) + Math.E + 20;
+    },
+    g: (x, y) => {
+      const r = Math.sqrt((x * x + y * y) / 2);
+      const e1 = r > 1e-12 ? 2 * x * Math.exp(-0.2 * r) / r : 0;
+      const e2 = r > 1e-12 ? 2 * y * Math.exp(-0.2 * r) / r : 0;
+      const w = Math.exp((Math.cos(2 * Math.PI * x) + Math.cos(2 * Math.PI * y)) / 2);
+      return [e1 + Math.PI * Math.sin(2 * Math.PI * x) * w, e2 + Math.PI * Math.sin(2 * Math.PI * y) * w];
+    },
+  },
+  himmelblau: {
+    name: 'Химмельбау',
+    formula: 'f(x, y) = (x² + y − 11)² + (x + y² − 7)²',
+    info: 'Четыре одинаковых минимума f = 0: (3, 2), (−2.805, 3.131), (−3.779, −3.283), (3.584, −1.848).',
+    dom: [-5, -5, 5, 5],
+    log: true,
+    start: [0, -4],
+    minima: [[3, 2], [-2.805, 3.131], [-3.779, -3.283], [3.584, -1.848]],
+    f: (x, y) => (x * x + y - 11) ** 2 + (x + y * y - 7) ** 2,
+    g: (x, y) => [4 * x * (x * x + y - 11) + 2 * (x + y * y - 7),
+                  2 * (x * x + y - 11) + 4 * y * (x + y * y - 7)],
+  },
+  saddle: {
+    name: 'Седловина x² − y²',
+    formula: 'f(x, y) = x² − y²',
+    info: 'Седловая точка в (0, 0): минимума нет. По x спуск сходится к нулю, по y — расходится.',
+    dom: [-2, -2, 2, 2],
+    log: false,
+    start: [1.4, 0.7],
+    minima: [],
+    f: (x, y) => x * x - y * y,
+    g: (x, y) => [2 * x, -2 * y],
+  },
+};
+
+/* ---------- Методы ---------- */
+
+const METHODS = [
+  {
+    id: 'sgd', name: 'SGD', cls: 'm-sgd', dash: [],
+    params: [
+      { key: 'lr', label: 'скорость η', kind: 'log', options: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1], def: 0.001 },
+      { key: 'momentum', label: 'моментум μ', kind: 'lin', options: [0, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99], def: 0 },
+    ],
+  },
+  {
+    id: 'adagrad', name: 'Adagrad', cls: 'm-adagrad', dash: [],
+    params: [
+      { key: 'lr', label: 'скорость η', kind: 'log', options: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 0.5, 1], def: 0.3 },
+      { key: 'eps', label: 'ε', kind: 'log', options: [1e-10, 1e-8, 1e-7, 1e-6, 1e-4, 1e-2], def: 1e-8 },
+    ],
+  },
+  {
+    id: 'rmsprop', name: 'RMSProp', cls: 'm-rmsprop', dash: [],
+    params: [
+      { key: 'lr', label: 'скорость η', kind: 'log', options: [0.0001, 0.001, 0.003, 0.01, 0.02, 0.05, 0.1, 0.3], def: 0.02 },
+      { key: 'rho', label: 'коэффициент ρ', kind: 'lin', options: [0.8, 0.85, 0.9, 0.95, 0.99, 0.999], def: 0.9 },
+      { key: 'eps', label: 'ε', kind: 'log', options: [1e-10, 1e-8, 1e-7, 1e-6, 1e-4, 1e-2], def: 1e-8 },
+    ],
+  },
+  {
+    id: 'adadelta', name: 'Adadelta', cls: 'm-adadelta', dash:[],
+    params: [
+      { key: 'speed', label: 'множитель скорости', kind: 'lin', options: [0.1, 0.25, 0.5, 1, 1.5, 2, 3], def: 1 },
+      { key: 'rho', label: 'коэффициент ρ', kind: 'lin', options: [0.8, 0.85, 0.9, 0.95, 0.99, 0.999], def: 0.95 },
+      { key: 'eps', label: 'ε', kind: 'log', options: [1e-10, 1e-8, 1e-6, 1e-5, 1e-4, 1e-2], def: 1e-6 },
+    ],
+  },
+  {
+    id: 'adam', name: 'Adam', cls: 'm-adam', dash:[],
+    params: [
+      { key: 'lr', label: 'скорость η', kind: 'log', options: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.05, 0.1, 0.3], def: 0.05 },
+      { key: 'beta1', label: 'β₁', kind: 'lin', options: [0.5, 0.7, 0.8, 0.9, 0.95, 0.99], def: 0.9 },
+      { key: 'beta2', label: 'β₂', kind: 'lin', options: [0.9, 0.95, 0.99, 0.999, 0.9999], def: 0.999 },
+      { key: 'eps', label: 'ε', kind: 'log', options: [1e-10, 1e-8, 1e-7, 1e-6, 1e-4, 1e-2], def: 1e-8 },
+    ],
+  },
+];
+
+
+const settings = {}; // settings[methodId][paramKey] = число
+const active = {};   // active[methodId] = bool
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function noisyGrad(S, x, y, sigma) {
+  const [gx, gy] = S.g(x, y);
+  if (sigma > 0) {
+    const n = Math.hypot(gx, gy);
+    if (n > 0) return [gx + randn() * sigma * n, gy + randn() * sigma * n];
+  }
+  return [gx, gy];
+}
+
+/* Один шаг метода. Возвращает [x, y] — новую точку. */
+function stepOf(id, st, p, gx, gy) {
+  switch (id) {
+    case 'sgd': {
+      st.vx = p.momentum * st.vx - p.lr * gx;
+      st.vy = p.momentum * st.vy - p.lr * gy;
+      return [st.x + st.vx, st.y + st.vy];
+    }
+    case 'adagrad': {
+      st.Gx += gx * gx; st.Gy += gy * gy;
+      return [st.x - p.lr * gx / (Math.sqrt(st.Gx) + p.eps),
+              st.y - p.lr * gy / (Math.sqrt(st.Gy) + p.eps)];
+    }
+    case 'rmsprop': {
+      st.Ex = p.rho * st.Ex + (1 - p.rho) * gx * gx;
+      st.Ey = p.rho * st.Ey + (1 - p.rho) * gy * gy;
+      return [st.x - p.lr * gx / (Math.sqrt(st.Ex) + p.eps),
+              st.y - p.lr * gy / (Math.sqrt(st.Ey) + p.eps)];
+    }
+    case 'adadelta': {
+      st.Egx = p.rho * st.Egx + (1 - p.rho) * gx * gx;
+      st.Egy = p.rho * st.Egy + (1 - p.rho) * gy * gy;
+      const dx = -Math.sqrt(st.Edx + p.eps) / Math.sqrt(st.Egx + p.eps) * gx * p.speed;
+      const dy = -Math.sqrt(st.Edy + p.eps) / Math.sqrt(st.Egy + p.eps) * gy * p.speed;
+      st.Edx = p.rho * st.Edx + (1 - p.rho) * dx * dx;
+      st.Edy = p.rho * st.Edy + (1 - p.rho) * dy * dy;
+      return [st.x + dx, st.y + dy];
+    }
+    case 'adam': {
+      st.t++;
+      st.mx = p.beta1 * st.mx + (1 - p.beta1) * gx;
+      st.my = p.beta1 * st.my + (1 - p.beta1) * gy;
+      st.vx = p.beta2 * st.vx + (1 - p.beta2) * gx * gx;
+      st.vy = p.beta2 * st.vy + (1 - p.beta2) * gy * gy;
+      const c1 = 1 - Math.pow(p.beta1, st.t), c2 = 1 - Math.pow(p.beta2, st.t);
+      return [st.x - p.lr * (st.mx / c1) / (Math.sqrt(st.vx / c2) + p.eps),
+              st.y - p.lr * (st.my / c1) / (Math.sqrt(st.vy / c2) + p.eps)];
+    }
+  }
+}
+
+function initState(m, sx, sy) {
+  const st = { x: sx, y: sy, vx: 0, vy: 0, t: 0, Gx: 0, Gy: 0, Ex: 0, Ey: 0,
+               Egx: 0, Egy: 0, Edx: 0, Edy: 0, mx: 0, my: 0,
+               path: [[sx, sy]], fh: [], status: 'run' };
+  return st;
+}
+
+/* ---------- Глобальное состояние ---------- */
+
+const state = {
+  method: 'sgd',   // выбранный метод; активен только он
+  viewMode: '2d', // '2d' | '3d'
+  cam3d: {
+    yaw: -0.65,   // поворот по горизонтали (радианы)
+    pitch: 0.55,  // наклон камеры (радианы)
+    zoom: 1.0,    // масштаб
+  },
+  surface: 'rosenbrock',
+  S: SURFACES.rosenbrock,
+  start: [-1.8, 2.4],
+  methods: {},     // id -> состояние
+  running: false,
+  steps: 0,        // номер общего шага (максимум по методам)
+  maxSteps: 2000,
+  perFrame: 10,
+  sigma: 0,
+};
+
+const W = 640, H = 640, N = 220;   // поле
+const LW = 620, LH = 210;          // график потерь
+
+const cvField = $('cvField'), fctx = cvField.getContext('2d');
+const cvLoss = $('cvLoss'), lctx = cvLoss.getContext('2d');
+const staticCv = document.createElement('canvas'); // подложка: карта + изолинии
+staticCv.width = W; staticCv.height = H;
+const sctx = staticCv.getContext('2d');
+
+/* ---------- Карта значений и подложка ---------- */
+
+let gridVals = null;
+
+function buildGrid() {
+  const S = state.S, [xmin, ymin, xmax, ymax] = S.dom;
+  const vals = new Float64Array(N * N);
+  for (let iy = 0; iy < N; iy++) {
+    const wy = ymax - (ymax - ymin) * iy / (N - 1);
+    for (let ix = 0; ix < N; ix++) {
+      const wx = xmin + (xmax - xmin) * ix / (N - 1);
+      const v = S.f(wx, wy);
+      vals[iy * N + ix] = Number.isFinite(v) ? v : NaN;
+    }
+  }
+  gridVals = vals;
+}
+
+function paletteLog(t) {
+  // t = 0 (минимум) → 1 (максимум): тёмно-синий → акцент → почти белый.
+  const dark = tokenRgb('--nn-accent-hover');
+  const acc = tokenRgb('--nn-accent');
+  const light = tokenRgb('--nn-surface-muted');
+  if (t < 0.35) return mix(dark, acc, t / 0.35);
+  if (t < 0.75) return mix(acc, light, (t - 0.35) / 0.4);
+  // Белый конец последовательной шкалы — ноль числовой шкалы (--scale-zero).
+  return mix(light, tokenRgb('--scale-zero'), (t - 0.75) / 0.25);
+}
+
+function paletteSigned(v, vmax) {
+  // Отрицательные → --scale-negative, ноль → --scale-zero, положительные → --scale-positive.
+  const neg = tokenRgb('--scale-negative');
+  const zero = tokenRgb('--scale-zero');
+  const pos = tokenRgb('--scale-positive');
+  const t = Math.max(-1, Math.min(1, v / vmax));
+  return t < 0 ? mix(zero, neg, -t) : mix(zero, pos, t);
+}
+
+function buildStatic() {
+  buildGrid();
+  const S = state.S, [xmin, ymin, xmax, ymax] = S.dom;
+  let fmin = Infinity, fmax = -Infinity;
+  for (let i = 0; i < gridVals.length; i++) {
+    const v = gridVals[i];
+    if (Number.isFinite(v)) { if (v < fmin) fmin = v; if (v > fmax) fmax = v; }
+  }
+  state.fmin = fmin; state.fmax = fmax;
+
+  // Карта цвета в offscreen N×N, затем растягиваем на W×H.
+  // Для лог-шкалы сдвигаем значения на «пол» floor: иначе при fmin = 0
+  // почти вся карта уходит в светлый конец шкалы.
+  const img = sctx.createImageData(N, N);
+  const floor = Math.max((fmax - fmin) * 1e-3, 1e-9);
+  const lo = S.log ? Math.log(floor) : fmin;
+  const hi = S.log ? Math.log(fmax - fmin + floor) : fmax;
+  const span = hi - lo;
+  const vmax = Math.max(Math.abs(fmin), Math.abs(fmax));
+  for (let i = 0; i < N * N; i++) {
+    const v = gridVals[i];
+    let c;
+    if (!Number.isFinite(v)) c = tokenRgb('--nn-surface-muted');
+    else if (S.log) {
+      const t = span > 0 ? (Math.log(v - fmin + floor) - lo) / span : 0;
+      c = paletteLog(t);
+    } else c = paletteSigned(v, vmax);
+    const o = i * 4;
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  const small = document.createElement('canvas');
+  small.width = N; small.height = N;
+  small.getContext('2d').putImageData(img, 0, 0);
+
+  sctx.imageSmoothingEnabled = true;
+  sctx.clearRect(0, 0, W, H);
+  sctx.drawImage(small, 0, 0, W, H);
+
+  // Изолинии (marching squares).
+  const levels = [];
+  if (S.log) {
+    for (let k = 1; k <= 10; k++) levels.push(Math.exp(lo + span * k / 11) - floor + fmin);
+  } else {
+    for (let k = 0; k <= 12; k++) levels.push(fmin + (fmax - fmin) * k / 12);
+  }
+  sctx.lineWidth = 1;
+  sctx.strokeStyle = rgba(tokenRgb('--scale-zero'), 0.5);
+  sctx.beginPath();
+  for (const lv of levels) {
+    marchingSquares(gridVals, lv, (x1, y1, x2, y2) => {
+      // координаты ячейки (в индексах) → пиксели; ось y в сетке идёт сверху вниз
+      sctx.moveTo(x1 / (N - 1) * W, y1 / (N - 1) * H);
+      sctx.lineTo(x2 / (N - 1) * W, y2 / (N - 1) * H);
+    });
+  }
+  sctx.stroke();
+
+  // Отметки минимумов.
+  for (const [mx, my] of S.minima) {
+    const [px, py] = toPx(mx, my);
+    sctx.strokeStyle = rgba(tokenRgb('--nn-text'), 0.65);
+    sctx.lineWidth = 1.5;
+    sctx.beginPath();
+    sctx.moveTo(px - 6, py); sctx.lineTo(px + 6, py);
+    sctx.moveTo(px, py - 6); sctx.lineTo(px, py + 6);
+    sctx.stroke();
+  }
+}
+
+/* Отрисовка отрезков изолиний: значения в узлах сетки, ось y сверху вниз. */
+function marchingSquares(vals, level, emit) {
+  const at = (ix, iy) => vals[iy * N + ix];
+  for (let iy = 0; iy < N - 1; iy++) {
+    for (let ix = 0; ix < N - 1; ix++) {
+      const v0 = at(ix, iy), v1 = at(ix + 1, iy), v2 = at(ix + 1, iy + 1), v3 = at(ix, iy + 1);
+      if (!Number.isFinite(v0) || !Number.isFinite(v1) || !Number.isFinite(v2) || !Number.isFinite(v3)) continue;
+      const c0 = v0 > level, c1 = v1 > level, c2 = v2 > level, c3 = v3 > level;
+      const idx = c0 | (c1 << 1) | (c2 << 2) | (c3 << 3);
+      if (idx === 0 || idx === 15) continue;
+      const lerpH = (a, va, b, vb) => a + (level - va) / (vb - va) * (b - a);
+      // точки на рёбрах: верхнее (v0-v1), правое (v1-v2), нижнее (v3-v2), левое (v0-v3)
+      const top = [ix + (level - v0) / (v1 - v0), iy];
+      const right = [ix + 1, iy + (level - v1) / (v2 - v1)];
+      const bottom = [ix + (level - v3) / (v2 - v3), iy + 1];
+      const left = [ix, iy + (level - v0) / (v3 - v0)];
+      const segs = {
+        1:  [left, top],    2:  [top, right],   3:  [left, right],
+        4:  [right, bottom],5:  [left, top, right, bottom], 6:  [top, bottom],
+        7:  [left, bottom], 8:  [left, bottom], 9:  [top, bottom],
+        10: [left, top, right, bottom], 11: [right, bottom],
+        12: [left, right],  13: [top, right],  14: [left, top],
+      }[idx];
+      for (let s = 0; s + 1 < segs.length; s += 2) {
+        emit(segs[s][0], segs[s][1], segs[s + 1][0], segs[s + 1][1]);
+      }
+    }
+  }
+}
+
+/* ---------- Координаты ---------- */
+
+function toPx(x, y) {
+  const [xmin, ymin, xmax, ymax] = state.S.dom;
+  return [(x - xmin) / (xmax - xmin) * W, (ymax - y) / (ymax - ymin) * H];
+}
+function toWorld(px, py) {
+  const [xmin, ymin, xmax, ymax] = state.S.dom;
+  return [xmin + px / W * (xmax - xmin), ymax - py / H * (ymax - ymin)];
+}
+
+/* ---------- Шаг оптимизации ---------- */
+
+function anyRunning() {
+  return METHODS.some(m => active[m.id] && state.methods[m.id].status === 'run');
+}
+
+function advance(nSteps) {
+  const S = state.S;
+  const [xmin, ymin, xmax, ymax] = S.dom;
+  const box = 4 * Math.max(xmax - xmin, ymax - ymin);
+  let did = false;
+  for (let k = 0; k < nSteps; k++) {
+    if (!anyRunning()) break;
+    for (const m of METHODS) {
+      if (!active[m.id]) continue;
+      const st = state.methods[m.id];
+      if (st.status !== 'run') continue;
+      const p = settings[m.id];
+      const [gx, gy] = noisyGrad(S, st.x, st.y, state.sigma);
+      const [nx, ny] = stepOf(m.id, st, p, gx, gy);
+      st.x = nx; st.y = ny;
+      const fv = S.f(nx, ny);
+      st.fh.push(Number.isFinite(fv) ? fv : NaN);
+      st.path.push([nx, ny]);
+      did = true;
+      if (!Number.isFinite(nx) || !Number.isFinite(ny) || Math.abs(nx) > box || Math.abs(ny) > box) {
+        st.status = 'div';
+      } else if (Math.max(Math.abs(gx), Math.abs(gy)) < 1e-7 && state.sigma === 0) {
+        st.status = 'done';
+      } else if (st.path.length - 1 >= state.maxSteps) {
+        st.status = 'max';
+      }
+    }
+    state.steps++;
+  }
+  return did;
+}
+
+/* ---------- Отрисовка поля ---------- */
+
+function colorOf(m) {
+  const el = document.querySelector('.' + m.cls);
+  return getComputedStyle(el).getPropertyValue('--m').trim();
+}
+const cv3d = $('cv3d');
+const ctx3d = cv3d ? cv3d.getContext('2d') : null;
+
+// Нормализация высоты z в диапазон [-0.6, 0.8] для красивого отображения в 3D-кубе
+function normZ(v, fmin, fmax, isLog) {
+  if (!Number.isFinite(v)) return 0.8;
+  if (isLog) {
+    const floor = Math.max((fmax - fmin) * 1e-3, 1e-9);
+    const lo = Math.log(floor);
+    const hi = Math.log(fmax - fmin + floor);
+    const t = hi > lo ? (Math.log(Math.max(0, v - fmin) + floor) - lo) / (hi - lo) : 0;
+    return -0.5 + t * 1.25;
+  }
+  const vmax = Math.max(Math.abs(fmin), Math.abs(fmax)) || 1;
+  return Math.max(-0.75, Math.min(0.75, (v / vmax) * 0.75));
+}
+
+// 3D -> 2D проекция с перспективой
+function project3D(nx, ny, nz) {
+  const { yaw, pitch, zoom } = state.cam3d;
+  // Вращение вокруг вертикальной оси Z
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const x1 = nx * cosY - ny * sinY;
+  const y1 = nx * sinY + ny * cosY;
+
+  // Наклон камеры (pitch)
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+  const y2 = y1 * cosP - nz * sinP;
+  const z2 = y1 * sinP + nz * cosP;
+
+  const fov = 3.2;
+  const scale = (W * 0.42 * zoom) / (fov + y2 * 0.45);
+  return {
+    px: W / 2 + x1 * scale,
+    py: H / 2 - z2 * scale,
+    depth: y2 // глубина для сортировки полигонов (алгоритм художника)
+  };
+}
+
+function draw3DSurface() {
+  if (!ctx3d || !gridVals) return;
+  const S = state.S;
+  const [xmin, ymin, xmax, ymax] = S.dom;
+  const fmin = state.fmin, fmax = state.fmax;
+  const vmax = Math.max(Math.abs(fmin), Math.abs(fmax)) || 1;
+
+  ctx3d.clearRect(0, 0, W, H);
+  // Фон области построения — --nn-bg, а не белый --nn-surface: иначе белая
+  // верхушка поверхности и белые линии сетки сливаются с белой карточкой.
+  ctx3d.fillStyle = token('--nn-bg');
+  ctx3d.fillRect(0, 0, W, H);
+
+  // 1. Сетка оснований и оси координатного куба (как в Desmos 3D)
+    const boxCorners = Array.of(
+    Array.of(-1, -1, -0.55), Array.of(1, -1, -0.55), Array.of(1, 1, -0.55), Array.of(-1, 1, -0.55),
+    Array.of(-1, -1,  0.8),  Array.of(1, -1,  0.8),  Array.of(1, 1,  0.8),  Array.of(-1, 1,  0.8)
+  ).map(([x, y, z]) => project3D(x, y, z));
+
+
+    const edges = Array.of(
+    Array.of(0, 1), Array.of(1, 2), Array.of(2, 3), Array.of(3, 0),
+    Array.of(0, 4), Array.of(1, 5), Array.of(2, 6), Array.of(3, 7)
+  );
+
+  ctx3d.strokeStyle = token('--nn-border-strong');
+  ctx3d.lineWidth = 1;
+  ctx3d.beginPath();
+  for (const [a, b] of edges) {
+    ctx3d.moveTo(boxCorners[a].px, boxCorners[a].py);
+    ctx3d.lineTo(boxCorners[b].px, boxCorners[b].py);
+  }
+  ctx3d.stroke();
+
+  // Подписи осей X, Y, Z
+  ctx3d.fillStyle = token('--nn-text-muted');
+  ctx3d.font = '600 11px Inter, system-ui, sans-serif';
+  const lblX = project3D(1.12, -1, -0.55);
+  const lblY = project3D(-1, 1.12, -0.55);
+  const lblZ = project3D(-1, -1, 0.92);
+  ctx3d.fillText(`x (${xmax})`, lblX.px, lblX.py);
+  ctx3d.fillText(`y (${ymax})`, lblY.px, lblY.py);
+  ctx3d.fillText('f(x, y)', lblZ.px - 14, lblZ.py);
+
+  // 2. Построение сетки полигонов поверхности (шаг M×M для плавного FPS)
+  const M = 44;
+  const pts = Array.from({ length: M }, () => new Array(M));
+  const vals = Array.from({ length: M }, () => new Float64Array(M));
+
+  for (let iy = 0; iy < M; iy++) {
+    const ty = iy / (M - 1);
+    const wy = ymax - (ymax - ymin) * ty;
+    const ny = 1 - 2 * ty;
+    for (let ix = 0; ix < M; ix++) {
+      const tx = ix / (M - 1);
+      const wx = xmin + (xmax - xmin) * tx;
+      const nx = -1 + 2 * tx;
+      const v = S.f(wx, wy);
+      vals[iy][ix] = v;
+      const nz = normZ(v, fmin, fmax, S.log);
+      pts[iy][ix] = project3D(nx, ny, nz);
+    }
+  }
+
+  // Собираем квадраты сетки и сортируем от дальних к ближним
+  const quads = [];
+  const floor = Math.max((fmax - fmin) * 1e-3, 1e-9);
+  const lo = S.log ? Math.log(floor) : fmin;
+  const hi = S.log ? Math.log(fmax - fmin + floor) : fmax;
+  const span = hi - lo;
+
+  for (let iy = 0; iy < M - 1; iy++) {
+    for (let ix = 0; ix < M - 1; ix++) {
+      const p0 = pts[iy][ix], p1 = pts[iy][ix + 1], p2 = pts[iy + 1][ix + 1], p3 = pts[iy + 1][ix];
+      const vAvg = (vals[iy][ix] + vals[iy][ix + 1] + vals[iy + 1][ix + 1] + vals[iy + 1][ix]) * 0.25;
+      if (!Number.isFinite(vAvg)) continue;
+
+      let rgb;
+      if (S.log) {
+        const t = span > 0 ? (Math.log(Math.max(0, vAvg - fmin) + floor) - lo) / span : 0;
+        rgb = paletteLog(t);
+      } else {
+        rgb = paletteSigned(vAvg, vmax);
+      }
+
+      quads.push({
+        p0, p1, p2, p3,
+        depth: (p0.depth + p1.depth + p2.depth + p3.depth) * 0.25,
+        color: rgbCss(rgb)
+      });
+    }
+  }
+
+  quads.sort((a, b) => b.depth - a.depth);
+
+  ctx3d.lineWidth = 0.5;
+  ctx3d.strokeStyle = rgba(tokenRgb('--scale-zero'), 0.28);
+  for (const q of quads) {
+    ctx3d.fillStyle = q.color;
+    ctx3d.beginPath();
+    ctx3d.moveTo(q.p0.px, q.p0.py);
+    ctx3d.lineTo(q.p1.px, q.p1.py);
+    ctx3d.lineTo(q.p2.px, q.p2.py);
+    ctx3d.lineTo(q.p3.px, q.p3.py);
+    ctx3d.closePath();
+    ctx3d.fill();
+    ctx3d.stroke();
+  }
+
+  // 3. Отрисовка минимумов на 3D-поверхности
+  for (const [mx, my] of S.minima) {
+    const nx = -1 + 2 * (mx - xmin) / (xmax - xmin);
+    const ny = -1 + 2 * (my - ymin) / (ymax - ymin);
+    const nz = normZ(S.f(mx, my), fmin, fmax, S.log);
+    const p = project3D(nx, ny, nz);
+    ctx3d.strokeStyle = token('--nn-text');
+    ctx3d.lineWidth = 2;
+    ctx3d.beginPath();
+    ctx3d.moveTo(p.px - 6, p.py); ctx3d.lineTo(p.px + 6, p.py);
+    ctx3d.moveTo(p.px, p.py - 6); ctx3d.lineTo(p.px, p.py + 6);
+    ctx3d.stroke();
+  }
+
+  // 4. Отрисовка 3D-траектории спуска выбранного метода
+  for (const m of METHODS) {
+    if (!active[m.id]) continue;
+    const st = state.methods[m.id];
+    const col = colorOf(m);
+
+    ctx3d.strokeStyle = col;
+    ctx3d.lineWidth = 2.4;
+    ctx3d.setLineDash(m.dash);
+    ctx3d.beginPath();
+
+    let lastP = null;
+    for (let i = 0; i < st.path.length; i++) {
+      const [wx, wy] = st.path[i];
+      const nx = -1 + 2 * (wx - xmin) / (xmax - xmin);
+      const ny = -1 + 2 * (wy - ymin) / (ymax - ymin);
+      const nz = normZ(S.f(wx, wy), fmin, fmax, S.log) + 0.015; // чуть приподнимаем над сеткой
+      const p = project3D(nx, ny, nz);
+      if (i === 0) ctx3d.moveTo(p.px, p.py);
+      else ctx3d.lineTo(p.px, p.py);
+      lastP = p;
+    }
+    ctx3d.stroke();
+    ctx3d.setLineDash([]);
+
+    // Текущая точка («шарик» на поверхности)
+    if (lastP) {
+      ctx3d.beginPath();
+      ctx3d.arc(lastP.px, lastP.py, 5.5, 0, Math.PI * 2);
+      ctx3d.fillStyle = col;
+      ctx3d.fill();
+      ctx3d.lineWidth = 1.8;
+      ctx3d.strokeStyle = token('--nn-surface');
+      ctx3d.stroke();
+    }
+  }
+}
+function drawField() {
+  if (state.viewMode === '3d') {
+    draw3DSurface();
+    $('iterBadge').textContent = `шаг ${Math.min(state.steps, state.maxSteps)} / ${state.maxSteps}`;
+    return;
+  }
+  fctx.drawImage(staticCv, 0, 0);
+
+  // траектории
+  for (const m of METHODS) {
+    if (!active[m.id]) continue;
+    const st = state.methods[m.id];
+    const col = colorOf(m);
+    fctx.strokeStyle = col;
+    fctx.lineWidth = 1.6;
+    fctx.globalAlpha = 0.85;
+    fctx.setLineDash(m.dash);
+    fctx.lineJoin = 'round';
+    fctx.beginPath();
+    const path = st.path;
+    let [px, py] = toPx(path[0][0], path[0][1]);
+    fctx.moveTo(px, py);
+    for (let i = 1; i < path.length; i++) {
+      [px, py] = toPx(path[i][0], path[i][1]);
+      fctx.lineTo(px, py);
+    }
+    fctx.stroke();
+    fctx.setLineDash([]);
+    fctx.globalAlpha = 1;
+
+    // текущая точка
+    fctx.beginPath();
+    fctx.arc(px, py, 4.5, 0, 2 * Math.PI);
+    fctx.fillStyle = st.status === 'run' ? col : token('--nn-surface');
+    fctx.fill();
+    fctx.lineWidth = 1.5;
+    fctx.strokeStyle = col;
+    fctx.stroke();
+  }
+
+  // стартовая точка
+  const [sx, sy] = toPx(state.start[0], state.start[1]);
+  fctx.beginPath();
+  fctx.arc(sx, sy, 5, 0, 2 * Math.PI);
+  fctx.fillStyle = token('--nn-surface');
+  fctx.fill();
+  fctx.lineWidth = 2;
+  fctx.strokeStyle = token('--nn-text');
+  fctx.stroke();
+
+  $('iterBadge').textContent = `шаг ${Math.min(state.steps, state.maxSteps)} / ${state.maxSteps}`;
+}
+
+/* ---------- График потерь ---------- */
+
+const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+const sup = n => String(n).split('').map(ch => SUP[ch] || ch).join('');
+
+function drawLoss() {
+  const pad = { l: 46, r: 10, t: 10, b: 22 };
+  lctx.clearRect(0, 0, LW, LH);
+  lctx.fillStyle = token('--nn-surface');
+  lctx.fillRect(0, 0, LW, LH);
+
+  // диапазон по y: log10(f), ограничения по всем активным
+  let lo = Infinity, hi = -Infinity;
+  for (const m of METHODS) {
+    if (!active[m.id]) continue;
+    for (const v of state.methods[m.id].fh) {
+      if (Number.isFinite(v)) {
+        const t = Math.log10(Math.max(v, 1e-12));
+        if (t < lo) lo = t; if (t > hi) hi = t;
+      }
+    }
+  }
+  if (!Number.isFinite(lo)) { lo = -1; hi = 1; }
+  if (hi - lo < 0.5) { const c = (hi + lo) / 2; lo = c - 1; hi = c + 1; }
+
+  const x0 = pad.l, x1 = LW - pad.r, y0 = pad.t, y1 = LH - pad.b;
+  const toX = i => x0 + (x1 - x0) * i / state.maxSteps;
+  const toY = t => y1 - (t - lo) / (hi - lo) * (y1 - y0);
+
+  // сетка: целые декады
+  lctx.font = '10px Inter, system-ui, sans-serif';
+  lctx.textAlign = 'right';
+  lctx.textBaseline = 'middle';
+  for (let d = Math.ceil(lo); d <= Math.floor(hi); d++) {
+    const py = toY(d);
+    lctx.strokeStyle = token('--nn-border');
+    lctx.beginPath(); lctx.moveTo(x0, py); lctx.lineTo(x1, py); lctx.stroke();
+    lctx.fillStyle = token('--nn-text-muted');
+    lctx.fillText('10' + sup(d), x0 - 5, py);
+  }
+  // ось x
+  lctx.strokeStyle = token('--nn-border-strong');
+  lctx.beginPath(); lctx.moveTo(x0, y1); lctx.lineTo(x1, y1); lctx.stroke();
+  lctx.textAlign = 'center'; lctx.textBaseline = 'top';
+  lctx.fillStyle = token('--nn-text-muted');
+  const nx = 5;
+  for (let k = 0; k <= nx; k++) {
+    const i = Math.round(state.maxSteps * k / nx);
+    lctx.fillText(String(i), toX(i), y1 + 4);
+  }
+  lctx.fillText('шаг', (x0 + x1) / 2, y1 + 13);
+
+  // линии методов
+  for (const m of METHODS) {
+    if (!active[m.id]) continue;
+    const fh = state.methods[m.id].fh;
+    if (fh.length === 0) continue;
+    lctx.strokeStyle = colorOf(m);
+    lctx.lineWidth = 1.5;
+    lctx.setLineDash(m.dash);
+    lctx.beginPath();
+    let started = false;
+    for (let i = 0; i < fh.length; i++) {
+      const v = fh[i];
+      if (!Number.isFinite(v)) continue;
+      const px = toX(i + 1), py = toY(Math.log10(Math.max(v, 1e-12)));
+      if (!started) { lctx.moveTo(px, py); started = true; } else lctx.lineTo(px, py);
+    }
+    lctx.stroke();
+    lctx.setLineDash([]);
+  }
+}
+
+/* ---------- Таблица состояния ---------- */
+
+const STATUS_RU = { run: 'идёт', done: 'сошёлся', div: 'разошёлся', max: 'стоп (макс. шагов)' };
+const STATUS_CLS = { run: 'st-run', done: 'st-done', div: 'st-div', max: 'st-max' };
+const fmt = (v, d = 4) => Number.isFinite(v) ? v.toPrecision(d) : '—';
+
+function updateTable() {
+  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
+  const st = state.methods[m.id];
+  const card = $('statusCard');
+  if (!card || !st) return;
+
+  // Обновляем цветовой класс карточки (m-sgd, m-adam и т.д.)
+  card.className = 'card ' + m.cls;
+
+  if ($('stMethod')) $('stMethod').textContent = m.name;
+  if ($('stSteps'))  $('stSteps').textContent  = String(st.path.length - 1);
+
+  const fv = state.S.f(st.x, st.y);
+  if ($('stF'))  $('stF').textContent  = fmt(fv);
+  if ($('stXY')) $('stXY').textContent = `(${fmt(st.x, 3)}, ${fmt(st.y, 3)})`;
+
+  if ($('stStatus')) {
+    $('stStatus').className = STATUS_CLS[st.status];
+    $('stStatus').textContent = STATUS_RU[st.status];
+  }
+    renderStepsDrawer();
+
+}
+function renderStepsDrawer() {
+  const drawer = $('stepsDrawer');
+  const tbody = $('stepsTableBody');
+  if (!drawer || !drawer.classList.contains('open') || !tbody) return;
+
+  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
+  const st = state.methods[m.id];
+  if (!st) return;
+
+  const totalSteps = st.path.length - 1;
+  if ($('stepsDrawerTitle')) $('stepsDrawerTitle').textContent = `📋 Шаги: ${m.name}`;
+  if ($('stepsDrawerBadge')) $('stepsDrawerBadge').textContent = `${totalSteps} шагов`;
+
+  tbody.innerHTML = '';
+  for (let i = 0; i < st.path.length; i++) {
+    const [px, py] = st.path[i];
+    const fv = i === 0 ? state.S.f(px, py) : st.fh[i - 1];
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="color:var(--nn-text-muted);font-weight:600">${i}</td>
+      <td class="num">${fmt(px, 4)}</td>
+      <td class="num">${fmt(py, 4)}</td>
+      <td class="num"><b>${fmt(fv, 5)}</b></td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+/* ---------- Управление ---------- */
+
+function resetAll(keepStart = true) {
+  if (!keepStart) state.start = state.S.start.slice();
+  for (const m of METHODS) state.methods[m.id] = initState(m, state.start[0], state.start[1]);
+  state.steps = 0;
+  drawField(); drawLoss(); updateTable();
+  $('x0').value = fmt(state.start[0], 4);
+  $('y0').value = fmt(state.start[1], 4);
+}
+
+function setRunning(on) {
+  state.running = on;
+  $('btnRun').textContent = on ? '⏸ Пауза' : '▶ Запуск';
+}
+
+function frame() {
+  if (state.running) {
+    const did = advance(state.perFrame);
+    if (!did || !anyRunning()) setRunning(false);
+    drawField(); drawLoss(); updateTable();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Параметры: связка слайдер ↔ поле ---------- */
+
+function fmtParam(kind, v) {
+  if (kind === 'log') {
+    const e = Math.floor(Math.log10(v));
+    const mant = v / 10 ** e;
+    return (Math.abs(mant - 1) < 1e-9 || Math.abs(mant - 10) < 1e-9) ? `1e${e}` : v.toPrecision(2);
+  }
+  return String(Math.round(v * 1000) / 1000);
+}
+
+function syncLegend() {
+  document.querySelectorAll('.legend .item').forEach(el => {
+    const m = METHODS.find(x => el.classList.contains(x.cls));
+    if (m) el.classList.toggle('off', !active[m.id]);
+  });
+}
+
+function bindParam(m, p, wrap) {
+  const group = document.createElement('div');
+  group.className = 'param-group';
+
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = p.label;
+  group.appendChild(label);
+
+  const select = document.createElement('select');
+  select.className = 'param-select';
+
+  for (const val of p.options) {
+    const opt = document.createElement('option');
+    opt.value = String(val);
+    opt.textContent = fmtParam(p.kind, val);
+    if (val === settings[m.id][p.key]) opt.selected = true;
+    select.appendChild(opt);
+  }
+
+  select.addEventListener('change', () => {
+    settings[m.id][p.key] = parseFloat(select.value);
+    setRunning(false);
+    resetAll(true);
+  });
+
+  group.appendChild(select);
+  wrap.appendChild(group);
+}
+
+function renderMethodParams() {
+  const pw = $('methodParams');
+  if (!pw) return;
+  pw.innerHTML = '';
+  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
+  pw.className = 'method-params-box ' + m.cls;
+  for (const p of m.params) bindParam(m, p, pw);
+}
+
+function buildMethodCards() {
+  const host = $('methods');
+  host.innerHTML = '';
+
+  // Инициализация настроек по умолчанию и выбор только одного активного метода
+  for (const m of METHODS) {
+    settings[m.id] = {};
+    for (const p of m.params) settings[m.id][p.key] = p.def;
+    active[m.id] = (m.id === state.method);
+  }
+
+  // Кнопки выбора алгоритма (как с поверхностями)
+  const chipsWrap = document.createElement('div');
+  chipsWrap.className = 'chips';
+  chipsWrap.id = 'methodChips';
+
+  for (const m of METHODS) {
+    const chip = document.createElement('span');
+    chip.className = 'chip ' + m.cls + (m.id === state.method ? ' active' : '');
+    chip.innerHTML = `<i class="chip-dot"></i>${m.name}`;
+    chip.addEventListener('click', () => {
+      if (state.method === m.id) return;
+      state.method = m.id;
+      for (const x of METHODS) active[x.id] = (x.id === m.id);
+
+      chipsWrap.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+
+      renderMethodParams();
+      syncLegend();
+      setRunning(false);
+      resetAll(true);
+    });
+    chipsWrap.appendChild(chip);
+  }
+  host.appendChild(chipsWrap);
+
+  // Контейнер параметров выбранного алгоритма
+  const paramsBox = document.createElement('div');
+  paramsBox.id = 'methodParams';
+  host.appendChild(paramsBox);
+
+  renderMethodParams();
+  syncLegend();
+}
+
+
+function buildSurfaceChips() {
+  const host = $('surfaceChips');
+  for (const [id, S] of Object.entries(SURFACES)) {
+    const chip = document.createElement('span');
+    chip.className = 'chip' + (id === state.surface ? ' active' : '');
+    chip.textContent = S.name;
+    chip.addEventListener('click', () => {
+      if (state.surface === id) return;
+      state.surface = id;
+      state.S = S;
+      host.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      $('formula').textContent = S.formula;
+      $('surfaceInfo').textContent = S.info;
+      buildStatic();
+      resetAll(false);
+      setRunning(false);
+    });
+    host.appendChild(chip);
+  }
+  $('formula').textContent = state.S.formula;
+  $('surfaceInfo').textContent = state.S.info;
+}
+
+function initControls() {
+  const bindSelectOrRange = (elId, numId, apply) => {
+    const el = $(elId);
+    const num = $(numId);
+    if (!el) return;
+
+    const handleUpdate = () => {
+      const v = parseFloat(String(el.value).replace(',', '.'));
+      if (Number.isFinite(v)) {
+        if (num) num.value = el.value;
+        apply(v);
+      }
+    };
+
+    el.addEventListener('input', handleUpdate);
+    el.addEventListener('change', handleUpdate);
+
+    if (num) {
+      num.value = el.value;
+      num.addEventListener('change', () => {
+        const v = parseFloat(String(num.value).replace(',', '.'));
+        if (Number.isFinite(v)) {
+          el.value = v;
+          apply(v);
+        }
+      });
+    }
+
+    handleUpdate();
+  };
+
+  bindSelectOrRange('sigma', 'sigmaNum', v => {
+    state.sigma = v;
+  });
+
+  bindSelectOrRange('perFrame', 'perFrameNum', v => {
+    state.perFrame = Math.max(1, Math.round(v));
+  });
+
+  const maxStepsEl = $('maxSteps');
+  if (maxStepsEl) {
+    maxStepsEl.addEventListener('change', () => {
+      state.maxSteps = parseInt(maxStepsEl.value, 10) || 2000;
+      for (const m of METHODS) {
+        const st = state.methods[m.id];
+        if (!st) continue;
+        if (st.status === 'max' && st.path.length - 1 < state.maxSteps) st.status = 'run';
+        if (st.status === 'run' && st.path.length - 1 >= state.maxSteps) st.status = 'max';
+      }
+      drawField();
+      drawLoss();
+      updateTable();
+    });
+  }
+
+  const applyStart = () => {
+    const x = parseFloat(String($('x0').value).replace(',', '.'));
+    const y = parseFloat(String($('y0').value).replace(',', '.'));
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      state.start = [x, y];
+      setRunning(false);
+      resetAll(true);
+    }
+  };
+
+  if ($('x0')) $('x0').addEventListener('change', applyStart);
+  if ($('y0')) $('y0').addEventListener('change', applyStart);
+
+  if (cvField) {
+    cvField.addEventListener('click', e => {
+      const rect = cvField.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) * W) / rect.width;
+      const py = ((e.clientY - rect.top) * H) / rect.height;
+      const [wx, wy] = toWorld(px, py);
+      state.start = [wx, wy];
+      setRunning(false);
+      resetAll(true);
+    });
+  }
+
+  if ($('btnRun')) {
+    $('btnRun').addEventListener('click', () => {
+      if (!anyRunning()) resetAll(true);
+      setRunning(!state.running);
+    });
+  }
+
+  if ($('btnStep')) {
+    $('btnStep').addEventListener('click', () => {
+      setRunning(false);
+      advance(1);
+      drawField();
+      drawLoss();
+      updateTable();
+    });
+  }
+
+  if ($('btnReset')) {
+    $('btnReset').addEventListener('click', () => {
+      setRunning(false);
+      resetAll(true);
+    });
+  }
+
+  if ($('btnRandom')) {
+    $('btnRandom').addEventListener('click', () => {
+      setRunning(false);
+      const [xmin, ymin, xmax, ymax] = state.S.dom;
+      const w = xmax - xmin;
+      const h = ymax - ymin;
+      state.start = [
+        xmin + w * (0.1 + 0.8 * Math.random()),
+        ymin + h * (0.1 + 0.8 * Math.random())
+      ];
+      resetAll(true);
+    });
+  }
+
+  // Выезжающая панель со списком шагов
+  const stepsDrawer = $('stepsDrawer');
+  const stepsOverlay = $('stepsOverlay');
+
+  const closeSteps = () => {
+    if (!stepsDrawer || !stepsOverlay) return;
+    stepsDrawer.classList.remove('open');
+    stepsOverlay.classList.remove('open');
+    stepsDrawer.setAttribute('aria-hidden', 'true');
+  };
+
+  const openSteps = () => {
+    if (!stepsDrawer || !stepsOverlay) return;
+    stepsDrawer.classList.add('open');
+    stepsOverlay.classList.add('open');
+    stepsDrawer.setAttribute('aria-hidden', 'false');
+    renderStepsDrawer();
+  };
+
+  if ($('btnStepsDrawer')) $('btnStepsDrawer').addEventListener('click', openSteps);
+  if ($('stepsClose')) $('stepsClose').addEventListener('click', closeSteps);
+  if (stepsOverlay) stepsOverlay.addEventListener('click', closeSteps);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && stepsDrawer?.classList.contains('open')) closeSteps();
+  });
+   const viewChips = $('viewModeChips');
+  if (viewChips && cvField && cv3d) {
+    viewChips.addEventListener('click', e => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      const mode = chip.dataset.view;
+      if (state.viewMode === mode) return;
+      state.viewMode = mode;
+
+      viewChips.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+
+      cvField.style.display = mode === '2d' ? 'block' : 'none';
+      cv3d.style.display    = mode === '3d' ? 'block' : 'none';
+      if ($('fieldHint')) {
+        $('fieldHint').textContent = mode === '3d'
+          ? 'Зажмите левую кнопку мыши для вращения поверхности, колесо мыши — зум.'
+          : 'Клик по полю — новая стартовая точка. Изменение старта или поверхности сбрасывает траекторию.';
+      }
+      drawField();
+    });
+  }
+
+  // Вращение и масштабирование 3D-поверхности (как в Desmos 3D)
+  if (cv3d) {
+    let dragging3d = false;
+    let lastX = 0, lastY = 0;
+
+    cv3d.addEventListener('mousedown', e => {
+      dragging3d = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      cv3d.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (!dragging3d) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      state.cam3d.yaw += dx * 0.008;
+      state.cam3d.pitch = Math.max(-1.2, Math.min(1.4, state.cam3d.pitch + dy * 0.008));
+      if (state.viewMode === '3d' && !state.running) drawField();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!dragging3d) return;
+      dragging3d = false;
+      cv3d.style.cursor = 'grab';
+    });
+
+    cv3d.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * 0.0012);
+      state.cam3d.zoom = Math.max(0.5, Math.min(2.5, state.cam3d.zoom * factor));
+      if (state.viewMode === '3d' && !state.running) drawField();
+    }, { passive: false });
+  }
+}
+
+
+
+function init() {
+  buildMethodCards();
+  buildSurfaceChips();
+  initControls();
+  buildStatic();
+  resetAll(false);
+  requestAnimationFrame(frame);
+}
+
+init();
