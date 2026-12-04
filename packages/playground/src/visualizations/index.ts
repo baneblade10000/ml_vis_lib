@@ -20,6 +20,8 @@ export type VisualizationId =
   | "wnn-playground"
   | "lottery-playground"
   | "approx-playground"
+  | "autoencoder-playground"
+  | "gradient-playground"
   | "signal-lab";
 
 interface VisualizationBase {
@@ -217,6 +219,37 @@ export const visualizations: VisualizationEntry[] = [
         { id: "data", labelKey: "approxTabData" },
         { id: "viz", labelKey: "approxTabViz" },
       ],
+    },
+  },
+  {
+    id: "autoencoder-playground",
+    path: "/viz/autoencoder-playground",
+    titleKey: "vizAutoencoderPlaygroundTitle",
+    descriptionKey: "vizAutoencoderPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header.
+    embeddedPage: {
+      src: "autoencoder.html#embedded",
+      title: "Autoencoders & VAE",
+      defaultTab: "ae",
+      tabs: [
+        { id: "data", labelKey: "autoencoderTabData" },
+        { id: "ae", labelKey: "autoencoderTabAutoencoder" },
+        { id: "vae", labelKey: "autoencoderTabVae" },
+      ],
+    },
+  },
+  {
+    id: "gradient-playground",
+    path: "/viz/gradient-playground",
+    titleKey: "vizGradientPlaygroundTitle",
+    descriptionKey: "vizGradientPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header. The page
+    // has a single working area, so it declares no tabs of its own.
+    embeddedPage: {
+      src: "gradient.html#embedded",
+      title: "Gradient descent",
     },
   },
   {

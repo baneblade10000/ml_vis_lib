@@ -45,6 +45,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "basics-optim",
           label: { ru: "Градиентный спуск и оптимизация", en: "Gradient descent & optimization" },
+          vizIds: ["gradient-playground"],
         },
         {
           id: "basics-autodiff",
@@ -175,6 +176,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "generative-ae",
           label: { ru: "Автоэнкодеры и VAE", en: "Autoencoders & VAE" },
+          vizIds: ["autoencoder-playground"],
         },
         {
           id: "generative-gan",

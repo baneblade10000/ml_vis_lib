@@ -35,6 +35,13 @@ export type PlaygroundMessages = {
   vizApproxPlaygroundDescription: string;
   approxTabData: string;
   approxTabViz: string;
+  vizAutoencoderPlaygroundTitle: string;
+  vizAutoencoderPlaygroundDescription: string;
+  autoencoderTabData: string;
+  autoencoderTabAutoencoder: string;
+  autoencoderTabVae: string;
+  vizGradientPlaygroundTitle: string;
+  vizGradientPlaygroundDescription: string;
   transformerFlowTabTraining: string;
   transformerFlowTabBuilder: string;
   transformerFlowTabData: string;
@@ -99,6 +106,15 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "A 1–N–1 network builds a curve out of shifted activation functions: step bars stacked into the sum, greedy neuron adding and training of the shifts.",
     approxTabData: "Data",
     approxTabViz: "Approximation",
+    vizAutoencoderPlaygroundTitle: "Autoencoders & VAE",
+    vizAutoencoderPlaygroundDescription:
+      "Autoencoder and variational autoencoder on planar distributions: codes and q(z|x) ellipses on the latent plane, the N(0, I) prior, reconstructions and samples from the prior.",
+    autoencoderTabData: "Data",
+    autoencoderTabAutoencoder: "Autoencoder",
+    autoencoderTabVae: "VAE",
+    vizGradientPlaygroundTitle: "Gradient descent & optimizers",
+    vizGradientPlaygroundDescription:
+      "SGD, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -163,6 +179,15 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Сеть 1–N–1 собирает кривую из смещённых функций активации: столбики-ступени, сложенные в сумму, жадное добавление нейронов и обучение сдвигов.",
     approxTabData: "Данные",
     approxTabViz: "Аппроксимация",
+    vizAutoencoderPlaygroundTitle: "Автоэнкодеры и VAE",
+    vizAutoencoderPlaygroundDescription:
+      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, априор N(0, I), восстановления и сэмплы из априора.",
+    autoencoderTabData: "Данные",
+    autoencoderTabAutoencoder: "Автоэнкодер",
+    autoencoderTabVae: "VAE",
+    vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
+    vizGradientPlaygroundDescription:
+      "SGD, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",
