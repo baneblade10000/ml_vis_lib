@@ -2,7 +2,10 @@
 // Цвета canvas — через palette.js: страница живёт на токенах public/tokens.css,
 // своего цвета не имеет.
 
-import { token, tokenRgb, rgba } from './palette.js';
+import {
+  token, tokenRgb, rgba,
+  valueToRgb, weightColor, weightMagnitude, weightValueNormalized,
+} from './palette.js';
 
 function randn() {
   let u = 0, v = 0;
@@ -274,11 +277,12 @@ export function drawNetworkGraph(ctx, w, h, net) {
       for (let j = 0; j < layers[l]; j++) {
         if (!net.mask[l][i][j]) continue;
         const weight = net.W[l][i][j];
-        const mag = Math.min(2.5, Math.abs(weight));
-        ctx.strokeStyle = weight >= 0
-          ? rgba(tokenRgb('--nn-green'), 0.25 + 0.35 * mag)
-          : rgba(tokenRgb('--nn-crimson'), 0.25 + 0.35 * mag);
-        ctx.lineWidth = 0.6 + mag * 1.1;
+        // Числовая шкала ядра: цвет ведёт знак веса через белый, толщина и
+        // прозрачность растут с величиной (weightColor/weightMagnitude).
+        const mag = weightMagnitude(weight);
+        ctx.strokeStyle = weightColor(weightValueNormalized(weight));
+        ctx.globalAlpha = 0.45 + mag * 0.55;
+        ctx.lineWidth = 0.8 + mag * 2.2;
         ctx.beginPath();
         ctx.moveTo(pos[l][j].x, pos[l][j].y);
         ctx.lineTo(pos[l + 1][i].x, pos[l + 1][i].y);
@@ -286,10 +290,11 @@ export function drawNetworkGraph(ctx, w, h, net) {
       }
     }
   }
+  ctx.globalAlpha = 1;
 
   for (let l = 0; l < L; l++) {
     for (let i = 0; i < layers[l]; i++) {
-      ctx.fillStyle = l === 0 ? token('--nn-accent') : (l === L - 1 ? token('--nn-amber') : token('--nn-surface'));
+      ctx.fillStyle = token('--nn-surface');
       ctx.strokeStyle = token('--nn-text-secondary');
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -307,16 +312,14 @@ export function drawDecisionField(ctx, size, net, X, y, isTest) {
 
   if (net) {
     const step = 4;
-    const neg = tokenRgb('--nn-crimson');
-    const pos = tokenRgb('--nn-green');
     for (let px = 0; px < size; px += step) {
       for (let py = 0; py < size; py += step) {
         const wx = ((px + step / 2) / size) * 2.4 - 1.2;
         const wy = -(((py + step / 2) / size) * 2.4 - 1.2);
         const p = forwardMLP(net, [wx, wy]).prob;
-        const r = Math.round(neg.r * (1 - p) + pos.r * p);
-        const g = Math.round(neg.g * (1 - p) + pos.g * p);
-        const b = Math.round(neg.b * (1 - p) + pos.b * p);
+        // Поле решений — числовая шкала ядра (probabilityToRgba):
+        // класс 0 уводит в индиго, класс 1 — в циан.
+        const { r, g, b } = valueToRgb(p * 2 - 1);
         ctx.fillStyle = `rgba(${r},${g},${b},0.35)`;
         ctx.fillRect(px, py, step, step);
       }
@@ -336,7 +339,8 @@ export function drawDecisionField(ctx, size, net, X, y, isTest) {
     const pt = X[i];
     const px = ((pt.at(0) + 1.2) / 2.4) * size;
     const py = ((-pt.at(1) + 1.2) / 2.4) * size;
-    ctx.fillStyle = y[i] === 1 ? token('--nn-green') : token('--nn-crimson');
+    // Классы — на концах шкалы (CLASS_0/CLASS_1_HEX в ядре): точки совпадают со своим полем.
+    ctx.fillStyle = y[i] === 1 ? token('--scale-positive') : token('--scale-negative');
     ctx.strokeStyle = isTest[i] ? token('--nn-surface') : token('--nn-text');
     ctx.lineWidth = isTest[i] ? 1.5 : 0.8;
     ctx.beginPath();
