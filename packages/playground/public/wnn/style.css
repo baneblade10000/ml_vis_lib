@@ -1,46 +1,7 @@
 /* WNN Playground — самостоятельная страница в public/, встраивается в каталог
-   через iframe и потому объявляет токены плейграунда сама, а не наследует их.
-   --nn-* — зеркало :root из packages/playground/public/tokens.css. */
-:root {
-  --nn-font: "Inter", system-ui, -apple-system, sans-serif;
-
-  --nn-accent: #3457a3;
-  --nn-accent-hover: #083275;
-  --nn-accent-soft: rgba(52, 87, 163, 0.15);
-  --nn-accent-glow: rgba(52, 87, 163, 0.35);
-
-  --nn-crimson: #dc263a;
-
-  --nn-bg: #f1f5f9;
-  --nn-bg-gradient: linear-gradient(145deg, #f8fafc 0%, #e8f4fc 45%, #f1f5f9 100%);
-
-  --nn-surface: #ffffff;
-  --nn-surface-muted: #f8fafc;
-
-  --nn-border: #e2e8f0;
-  --nn-border-strong: #cbd5e1;
-
-  --nn-text: #0f172a;
-  --nn-text-secondary: #475569;
-  --nn-text-muted: #94a3b8;
-
-  --nn-radius-sm: 6px;
-  --nn-radius-md: 10px;
-  --nn-radius-lg: 14px;
-  --nn-radius-full: 9999px;
-
-  --nn-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --nn-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
-  --nn-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
-  --nn-shadow-glow: 0 0 0 3px var(--nn-accent-soft);
-
-  --nn-transition: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-
-  /* Токен самой страницы: акцент — цвет раздела «Нейронные сети» каталога
-     (SECTION_ACCENTS.neuralNetworks), которому принадлежит страница. */
-  --wnn-section: #6d28d9;
-  --wnn-target: #0f172a;
-}
+   через iframe. Цвета своего не имеет: только токены из общего
+   public/tokens.css (iframe не наследует custom properties, поэтому страница
+   подключает файл сама). */
 
 * { box-sizing: border-box; }
 
@@ -210,7 +171,7 @@ input[type=range]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--nn-surface);
   border: 2px solid var(--nn-accent);
   box-shadow: 0 1px 4px var(--nn-accent-glow);
   cursor: pointer;
@@ -226,7 +187,7 @@ input[type=range]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--nn-surface);
   border: 2px solid var(--nn-accent);
   box-shadow: 0 1px 4px var(--nn-accent-glow);
   cursor: pointer;
@@ -262,7 +223,7 @@ input[type=range]:focus-visible {
 }
 .param-input.invalid {
   border-color: var(--nn-crimson);
-  background: rgba(220, 38, 58, 0.06);
+  background: var(--nn-crimson-faint);
 }
 
 /* Три координаты в строке: мат. ожидание и дисперсия по осям x₁ x₂ x₃. */
@@ -369,7 +330,7 @@ input[type=range]:focus-visible {
 .btn:hover { background: var(--nn-border); color: var(--nn-text); }
 .btn:active { transform: scale(0.97); }
 .btn.primary {
-  color: #fff;
+  color: var(--nn-on-accent);
   background: var(--nn-accent);
   border-color: var(--nn-accent);
   box-shadow: 0 2px 8px var(--nn-accent-glow);
@@ -560,8 +521,8 @@ input[type=range]:focus-visible {
 .data-table tbody tr:hover { background: var(--nn-surface-muted); }
 .data-table .muted { color: var(--nn-text-muted); }
 .data-table tr.target-row td {
-  background: color-mix(in srgb, var(--wnn-target) 6%, var(--nn-surface));
-  border-bottom: 2px solid var(--wnn-target);
+  background: color-mix(in srgb, var(--nn-text) 6%, var(--nn-surface));
+  border-bottom: 2px solid var(--nn-text);
 }
 
 /* Класс в таблице — цветная точка с номером. */
@@ -612,7 +573,7 @@ input[type=range]:focus-visible {
 }
 .edit-table input.cell-input.invalid {
   border-color: var(--nn-crimson);
-  background: rgba(220, 38, 58, 0.06);
+  background: var(--nn-crimson-faint);
 }
 .edit-table .row-del {
   width: 26px;
@@ -630,8 +591,8 @@ input[type=range]:focus-visible {
     color var(--nn-transition);
 }
 .edit-table .row-del:hover {
-  background: rgba(220, 38, 58, 0.06);
-  border-color: rgba(220, 38, 58, 0.3);
+  background: var(--nn-crimson-faint);
+  border-color: var(--nn-crimson-strong);
   color: var(--nn-crimson);
 }
 .edit-table tr.row-flash { animation: rowFlash 0.6s ease; }
@@ -652,7 +613,7 @@ input[type=range]:focus-visible {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(15, 23, 42, 0.35);
+  background: var(--nn-scrim);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;

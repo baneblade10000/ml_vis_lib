@@ -136,8 +136,8 @@ export function drawPointsOnPlot(ctx, size, view, X, y, opts = {}) {
   const { weights = null, selected = -1, scale = 1, isTest = null } = opts;
   const r0 = 4 * scale;
   const fillOf = [token('--scale-negative'), token('--scale-positive')];
-  const selectedFill = token('--ens-selected');
-  const selectedStroke = token('--ens-selected-ink');
+  const selectedFill = token('--nn-yellow');
+  const selectedStroke = token('--nn-yellow-ink');
   const surface = token('--nn-surface');
   const edge = rgba(tokenRgb('--nn-text'), 0.55);
   for (let i = 0; i < X.length; i++) {

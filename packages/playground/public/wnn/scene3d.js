@@ -3,6 +3,8 @@
 // куб данных, оси x₁ x₂ x₃ (x₃ — вверх) и точки классов.
 // ============================================================
 
+import { token, tokenRgb, rgba } from './palette.js';
+
 export const AXIS_LABELS = ["x₁", "x₂", "x₃"];
 
 export function createCamera() {
@@ -109,7 +111,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
   // Сетка на координатной плоскости z = 0 (оси пересекаются в нуле).
   const floor = (p) => project([p[0], p[1], 0]);
   ctx.lineWidth = 1 * dpr;
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+  ctx.strokeStyle = rgba(tokenRgb('--nn-text-muted'), 0.28);
   for (const v of gridTicks(bounds[0][0], bounds[0][1], step)) {
     const a = floor([v, bounds[1][0], 0]);
     const b = floor([v, bounds[1][1], 0]);
@@ -153,7 +155,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
     const nx = d === 2 ? 1 : uy;
     const ny = d === 2 ? 0 : -ux;
 
-    ctx.strokeStyle = "rgba(100, 116, 139, 0.9)";
+    ctx.strokeStyle = rgba(tokenRgb('--nn-text-secondary'), 0.9);
     ctx.lineWidth = 1.5 * dpr;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -167,7 +169,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
       const at = origin.slice();
       at[d] = v;
       const t = project(at);
-      ctx.strokeStyle = "rgba(100, 116, 139, 0.75)";
+      ctx.strokeStyle = rgba(tokenRgb('--nn-text-secondary'), 0.75);
       ctx.lineWidth = 1 * dpr;
       ctx.beginPath();
       ctx.moveTo(t.x, t.y);
@@ -175,7 +177,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
       ctx.stroke();
       // «0» в начале координат подписан один раз — иначе три надписи налипают.
       if (v !== 0) {
-        ctx.fillStyle = "rgba(100, 116, 139, 0.85)";
+        ctx.fillStyle = rgba(tokenRgb('--nn-text-secondary'), 0.85);
         ctx.fillText(
           String(v),
           t.x + nx * (d === 2 ? 20 : 14) * dpr,
@@ -184,7 +186,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
       }
     }
 
-    ctx.fillStyle = "rgba(51, 65, 85, 1)";
+    ctx.fillStyle = token('--nn-text-secondary');
     ctx.font = `600 ${13 * dpr}px ${fontBase}`;
     ctx.fillText(
       labels ? labels[d] : AXIS_LABELS[d],
@@ -199,7 +201,7 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
   for (const { pt, pr } of withDepth) {
     const r = (pt.r ?? 4.2) * dpr * (0.55 + 0.45 * pr.persp);
     ctx.fillStyle = pt.color;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.strokeStyle = rgba(tokenRgb('--nn-surface'), 0.75);
     ctx.lineWidth = 1 * dpr;
     ctx.beginPath();
     ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
@@ -211,8 +213,8 @@ export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, 
   if (target) {
     const t = project(target);
     const r = 7.5 * dpr * (0.6 + 0.4 * t.persp);
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = token('--nn-text');
+    ctx.strokeStyle = token('--nn-surface');
     ctx.lineWidth = 2.2 * dpr;
     ctx.beginPath();
     ctx.moveTo(t.x, t.y - r);

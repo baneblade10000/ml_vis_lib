@@ -15,9 +15,10 @@
   --nn-cyan: #3457a3;
   --nn-crimson: #dc263a;
   --nn-crimson-soft: rgba(220, 38, 58, 0.12);
+  --nn-crimson-faint: rgba(220, 38, 58, 0.06);
+  --nn-crimson-strong: rgba(220, 38, 58, 0.3);
   --nn-green: #16a34a;
   --nn-green-hover: #15803d;
-  --nn-amber: #f59e0b;
 
   --nn-bg: #f1f5f9;
   --nn-bg-gradient: linear-gradient(145deg, #f8fafc 0%, #e8f4fc 45%, #f1f5f9 100%);
@@ -40,6 +41,7 @@
 
   /* Dimming layer behind a modal window or a drawer. */
   --nn-scrim: rgba(15, 23, 42, 0.35);
+  --nn-scrim-strong: rgba(15, 23, 42, 0.55);
 
   --nn-radius-sm: 6px;
   --nn-radius-md: 10px;
@@ -61,4 +63,26 @@
   --scale-negative: #3d41b9;
   --scale-zero: #ffffff;
   --scale-positive: #1a90d9;
+
+  /* Классовая палитра точек: до 10 различимых цветов на белом. Канвасы страниц
+     читают её отсюда через palette.js, своих списков цвета страницы не держат. */
+  --nn-class-1: #3457a3;
+  --nn-class-2: #dc263a;
+  --nn-class-3: #16a34a;
+  --nn-class-4: #b45309;
+  --nn-class-5: #6d28d9;
+  --nn-class-6: #0891b2;
+  --nn-class-7: #db2777;
+  --nn-class-8: #65a30d;
+  --nn-class-9: #7c3aed;
+  --nn-class-10: #ea580c;
+
+  /* Акценты разделов каталога (SECTION_ACCENTS в catalog/tree.ts), когда они
+     нужны странице в public/. */
+  --nn-section-classical: #b45309;
+  --nn-section-classical-deep: #78350f;
+
+  /* Жёлтый выделения выбранных точек. */
+  --nn-yellow: #facc15;
+  --nn-yellow-ink: #a16207;
 }

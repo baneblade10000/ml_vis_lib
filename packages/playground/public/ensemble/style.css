@@ -1,58 +1,7 @@
-/* Ensemble Playground — самостоятельная страница в public/, встраивается в каталог
-   через iframe и потому объявляет токены плейграунда сама, а не наследует их.
-   --nn-* — зеркало :root из packages/playground/public/tokens.css,
-   --scale-* — зеркало NUMERIC_* из packages/core/src/playground/network/colors.ts. */
-:root {
-  --nn-font: "Inter", system-ui, -apple-system, sans-serif;
-
-  --nn-accent: #3457a3;
-  --nn-accent-hover: #083275;
-  --nn-accent-soft: rgba(52, 87, 163, 0.15);
-  --nn-accent-glow: rgba(52, 87, 163, 0.35);
-
-  --nn-crimson: #dc263a;
-
-  --nn-bg: #f1f5f9;
-  --nn-bg-gradient: linear-gradient(145deg, #f8fafc 0%, #e8f4fc 45%, #f1f5f9 100%);
-
-  --nn-surface: #ffffff;
-  --nn-surface-muted: #f8fafc;
-
-  --nn-border: #e2e8f0;
-  --nn-border-strong: #cbd5e1;
-
-  --nn-text: #0f172a;
-  --nn-text-secondary: #475569;
-  --nn-text-muted: #94a3b8;
-
-  --nn-radius-sm: 6px;
-  --nn-radius-md: 10px;
-  --nn-radius-lg: 14px;
-  --nn-radius-full: 9999px;
-
-  --nn-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --nn-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
-  --nn-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
-  --nn-shadow-lg: 0 8px 32px rgba(15, 23, 42, 0.1);
-  --nn-shadow-glow: 0 0 0 3px var(--nn-accent-soft);
-
-  --nn-transition: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-
-  --scale-negative: #3d41b9;
-  --scale-zero: #ffffff;
-  --scale-positive: #1a90d9;
-
-  /* Токены самой страницы. Акцент бустинга — цвет раздела «Классическое ML»
-     в каталоге (SECTION_ACCENTS.classical), которому принадлежит страница. */
-  --ens-boost: #b45309;
-  --ens-boost-deep: #78350f;
-  --ens-boost-glow: rgba(180, 83, 9, 0.3);
-  --ens-ok: #16a34a;
-  --ens-ok-deep: #15803d;
-  --ens-selected: #facc15;
-  --ens-selected-ink: #a16207;
-  --ens-selected-soft: rgba(250, 204, 21, 0.2);
-}
+/* Ensemble Playground — самостоятельная страница в public/, встраивается
+   в каталог через iframe. Цвета своего не имеет: только токены из общего
+   public/tokens.css (iframe не наследует custom properties, поэтому страница
+   подключает файл сама). */
 
 * { box-sizing: border-box; }
 
@@ -214,7 +163,7 @@ input[type=range]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--nn-surface);
   border: 2px solid var(--nn-accent);
   box-shadow: 0 1px 4px var(--nn-accent-glow);
   cursor: pointer;
@@ -230,7 +179,7 @@ input[type=range]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--nn-surface);
   border: 2px solid var(--nn-accent);
   box-shadow: 0 1px 4px var(--nn-accent-glow);
   cursor: pointer;
@@ -334,7 +283,7 @@ input[type=range]:focus-visible {
 .btn:hover { background: var(--nn-border); color: var(--nn-text); }
 .btn:active { transform: scale(0.97); }
 .btn.primary {
-  color: #fff;
+  color: var(--nn-on-accent);
   background: var(--nn-accent);
   border-color: var(--nn-accent);
   box-shadow: 0 2px 8px var(--nn-accent-glow);
@@ -345,15 +294,15 @@ input[type=range]:focus-visible {
   box-shadow: 0 4px 14px var(--nn-accent-glow);
 }
 .btn.accent {
-  color: #fff;
-  background: var(--ens-boost);
-  border-color: var(--ens-boost);
-  box-shadow: 0 2px 8px var(--ens-boost-glow);
+  color: var(--nn-on-accent);
+  background: var(--nn-section-classical);
+  border-color: var(--nn-section-classical);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--nn-section-classical) 30%, transparent);
 }
 .btn.accent:hover {
-  background: var(--ens-boost-deep);
-  border-color: var(--ens-boost-deep);
-  box-shadow: 0 4px 14px var(--ens-boost-glow);
+  background: var(--nn-section-classical-deep);
+  border-color: var(--nn-section-classical-deep);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--nn-section-classical) 30%, transparent);
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-icon {
@@ -507,8 +456,8 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
   border-radius: 3px;
   font-size: 9px;
   font-variant-numeric: tabular-nums;
-  color: #fff;
-  background: rgba(15, 23, 42, 0.55);
+  color: var(--nn-on-accent);
+  background: var(--nn-scrim-strong);
 }
 
 .info {
@@ -541,7 +490,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
   display: inline-block;
   width: 9px;
   height: 9px;
-  border: 1px solid rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--nn-scrim-strong);
 }
 .shape-dot { border-radius: 50%; background: var(--scale-positive); }
 .shape-sq { background: var(--scale-negative); }
@@ -617,7 +566,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
 }
 .data-table tbody tr { cursor: pointer; transition: background var(--nn-transition); }
 .data-table tbody tr:hover { background: var(--nn-surface-muted); }
-.data-table tbody tr.selected { background: var(--ens-selected-soft); }
+.data-table tbody tr.selected { background: color-mix(in srgb, var(--nn-yellow) 20%, transparent); }
 
 /* Классы — на концах цветовой шкалы, как точки на плоскости. */
 .cls-1,
@@ -627,7 +576,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
 .split { font-size: 11px; }
 .split--test { color: var(--nn-accent); font-weight: 600; }
 .split--train { color: var(--nn-text-muted); }
-.data-table .ok { color: var(--ens-ok); }
+.data-table .ok { color: var(--nn-green); }
 .data-table .bad { color: var(--nn-crimson); }
 .data-table .muted { color: var(--nn-text-muted); }
 
@@ -637,7 +586,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(15, 23, 42, 0.35);
+  background: var(--nn-scrim);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;
@@ -774,7 +723,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
   padding: 1px 5px;
   border-radius: 3px;
   font-size: 10px;
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--nn-surface) 15%, transparent);
 }
 
 /* ===== Редактор данных ===== */
@@ -807,7 +756,7 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
 }
 .edit-table input.cell-input.invalid {
   border-color: var(--nn-crimson);
-  background: rgba(220, 38, 58, 0.06);
+  background: var(--nn-crimson-faint);
 }
 .edit-table .row-del {
   width: 26px;
@@ -825,12 +774,12 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
     color var(--nn-transition);
 }
 .edit-table .row-del:hover {
-  background: rgba(220, 38, 58, 0.06);
-  border-color: rgba(220, 38, 58, 0.3);
+  background: var(--nn-crimson-faint);
+  border-color: var(--nn-crimson-strong);
   color: var(--nn-crimson);
 }
 .edit-table tr.row-flash { animation: rowFlash 0.6s ease; }
 @keyframes rowFlash {
-  0% { background: var(--ens-selected-soft); }
+  0% { background: color-mix(in srgb, var(--nn-yellow) 20%, transparent); }
   100% { background: transparent; }
 }

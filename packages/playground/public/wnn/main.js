@@ -5,7 +5,7 @@
 // ============================================================
 import { WNN, wnnClassify } from './wnn.js';
 import { createCamera, dataBounds, drawScene, gridStep, gridTicks, AXIS_LABELS } from './scene3d.js';
-import { classColor } from './palette.js';
+import { classColor, token, tokenRgb, rgba } from './palette.js';
 
 const $ = id => document.getElementById(id);
 const AXES = ['x₁', 'x₂', 'x₃'];
@@ -461,8 +461,8 @@ function renderPlanes() {
     ctx.font = `${11 * dpr}px ${fontBase}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.fillStyle = 'rgba(100, 116, 139, 0.85)';
+    ctx.strokeStyle = rgba(tokenRgb('--nn-text-muted'), 0.28);
+    ctx.fillStyle = rgba(tokenRgb('--nn-text-secondary'), 0.85);
     ctx.lineWidth = 1 * dpr;
     for (const v of gridTicks(lo[0], hi[0], step)) {
       const x = px([v, 0]);
@@ -482,7 +482,7 @@ function renderPlanes() {
     // Оси координат через (0, 0): линия, деления, подписи значений.
     const x0 = px([0, 0]);
     const y0 = py([0, 0]);
-    ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+    ctx.strokeStyle = rgba(tokenRgb('--nn-text-secondary'), 0.9);
     ctx.lineWidth = 1.5 * dpr;
     ctx.beginPath();
     ctx.moveTo(pad, y0);
@@ -494,7 +494,7 @@ function renderPlanes() {
     for (const v of gridTicks(lo[0], hi[0], step)) {
       if (v === 0) continue;
       const x = px([v, 0]);
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.strokeStyle = rgba(tokenRgb('--nn-text-secondary'), 0.9);
       ctx.beginPath();
       ctx.moveTo(x, y0 - 3 * dpr);
       ctx.lineTo(x, y0 + 3 * dpr);
@@ -504,7 +504,7 @@ function renderPlanes() {
     for (const v of gridTicks(lo[1], hi[1], step)) {
       if (v === 0) continue;
       const y = py([0, v]);
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.strokeStyle = rgba(tokenRgb('--nn-text-secondary'), 0.9);
       ctx.beginPath();
       ctx.moveTo(x0 - 3 * dpr, y);
       ctx.lineTo(x0 + 3 * dpr, y);
@@ -513,7 +513,7 @@ function renderPlanes() {
     }
 
     // Подписи осей: у правого конца горизонтальной и у верха вертикальной.
-    ctx.fillStyle = 'rgba(51, 65, 85, 1)';
+    ctx.fillStyle = token('--nn-text-secondary');
     ctx.font = `600 ${12 * dpr}px ${fontBase}`;
     ctx.textAlign = 'right';
     ctx.fillText(AXES[dims[0]], w * dpr - pad - 4 * dpr, y0 - 10 * dpr);
@@ -527,7 +527,7 @@ function renderPlanes() {
       const t = proj(p);
       const r = (big ? 5.2 : 3.6) * dpr;
       ctx.fillStyle = classColor(c);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.strokeStyle = rgba(tokenRgb('--nn-surface'), 0.8);
       ctx.lineWidth = 1 * dpr;
       ctx.beginPath();
       ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
@@ -563,8 +563,8 @@ function renderPlanes() {
 
       // Точка классификации — тёмный ромб.
       const r = 6.5 * dpr;
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = token('--nn-text');
+      ctx.strokeStyle = token('--nn-surface');
       ctx.lineWidth = 2 * dpr;
       ctx.beginPath();
       ctx.moveTo(t.x, t.y - r);

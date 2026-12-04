@@ -23,11 +23,11 @@ const SERIES = {
   forest: token('--nn-accent'),
   forestTest: token('--nn-accent-hover'),
   forestVar: token('--scale-positive'),
-  boost: token('--ens-boost'),
-  boostTest: token('--ens-boost-deep'),
+  boost: token('--nn-section-classical'),
+  boostTest: token('--nn-section-classical-deep'),
   boostVar: token('--nn-crimson'),
-  ok: token('--ens-ok'),
-  okDeep: token('--ens-ok-deep'),
+  ok: token('--nn-green'),
+  okDeep: token('--nn-green-hover'),
 };
 
 const state = {
