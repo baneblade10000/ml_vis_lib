@@ -49,6 +49,7 @@ export function CatalogPage() {
             </button>
           </div>
           <LocaleSwitcher />
+          <span className="catalog-wip-badge">{t("siteUnderDevelopment")}</span>
         </div>
       </div>
       {mode === "graph" ? <CatalogTopicGraph query={query} /> : <CatalogOutline query={query} />}

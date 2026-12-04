@@ -65,7 +65,10 @@
 
 .catalog-intro-head {
   display: grid;
-  grid-template-columns: minmax(160px, 340px) auto auto;
+  /* The search track takes the free width (340px on wide screens) and yields
+     to 140px on narrow ones, so the status plate never pushes the header row
+     into the right padding (English at 768px, the narrowest width here). */
+  grid-template-columns: minmax(140px, 340px) auto auto auto;
   justify-content: start;
   align-items: center;
   gap: 1rem 1.5rem;
@@ -78,6 +81,21 @@
   padding-block: 0;
   font-size: 0.8125rem;
   line-height: 1;
+}
+
+/* Site status plate at the end of the header row: red, in a red frame. */
+.catalog-wip-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 0.875rem;
+  color: var(--nn-crimson);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--nn-crimson-soft);
+  border: 1px solid var(--nn-crimson);
+  border-radius: var(--nn-radius-full);
 }
 
 .catalog-intro > p {

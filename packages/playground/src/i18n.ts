@@ -52,6 +52,7 @@ export type PlaygroundMessages = {
   catalogSearchPlaceholder: string;
   catalogSearchEmpty: string;
   catalogOtherMatches: string;
+  siteUnderDevelopment: string;
   mobileStubService: string;
   mobileStubTitle: string;
   mobileStubBody: string;
@@ -125,6 +126,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogSearchPlaceholder: "Search…",
     catalogSearchEmpty: "Nothing found",
     catalogOtherMatches: "Other matches",
+    siteUnderDevelopment: "Under development",
     mobileStubService: "Interactive visualizations service",
     mobileStubTitle: "Access from mobile devices is not supported",
     mobileStubBody:
@@ -198,6 +200,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogSearchPlaceholder: "Поиск…",
     catalogSearchEmpty: "Ничего не найдено",
     catalogOtherMatches: "Другие совпадения",
+    siteUnderDevelopment: "Сайт в разработке",
     mobileStubService: "Сервис интерактивных визуализаций",
     mobileStubTitle: "Доступ с мобильных устройств ограничен",
     mobileStubBody:
