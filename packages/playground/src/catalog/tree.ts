@@ -102,6 +102,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "nn-activations",
           label: { ru: "Функции активации", en: "Activation functions" },
+          vizIds: ["approx-playground"],
         },
         {
           id: "nn-backprop",
