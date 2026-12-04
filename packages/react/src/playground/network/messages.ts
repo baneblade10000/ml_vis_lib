@@ -114,6 +114,7 @@ export const networkMessages: Record<Locale, NetworkMessages> = {
     dataset: "Dataset",
     datasetLabels: {
       circle: "Circle",
+      ellipse: "Ellipses",
       xor: "XOR",
       gauss: "Gaussian",
       spiral: "Spiral",
@@ -209,6 +210,7 @@ export const networkMessages: Record<Locale, NetworkMessages> = {
     dataset: "Датасет",
     datasetLabels: {
       circle: "Круг",
+      ellipse: "Эллипсы",
       xor: "XOR",
       gauss: "Гауссианы",
       spiral: "Спираль",

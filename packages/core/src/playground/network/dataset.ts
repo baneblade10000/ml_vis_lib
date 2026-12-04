@@ -29,13 +29,14 @@ type Point = {
 
 export const NUM_SAMPLES = 500;
 
-export type Dataset2DClassificationId = "circle" | "xor" | "gauss" | "spiral";
+export type Dataset2DClassificationId = "circle" | "ellipse" | "xor" | "gauss" | "spiral";
 export type Dataset2DRegressionId = "sinSin";
 export type DatasetId = Dataset2DClassificationId | Dataset2DRegressionId;
 export type DataGenerator = (numSamples: number, noise: number) => Example2D[];
 
 export const DATASETS_2D_CLASSIFICATION: Record<Dataset2DClassificationId, DataGenerator> = {
   circle: classifyCircleData,
+  ellipse: classifyEllipseData,
   xor: classifyXORData,
   gauss: classifyTwoGaussData,
   spiral: classifySpiralData,
@@ -148,6 +149,28 @@ export function classifyCircleData(numSamples: number, noise: number): Example2D
     points.push({ x, y, label });
   }
   return points;
+}
+
+/** Short-to-long semi-axis ratio of the nested ellipses: 0.75 / 5, eccentricity ≈ 0.99. */
+export const ELLIPSE_AXIS_RATIO = 0.15;
+/** Tilt of the long axis off the canvas x-axis, in radians. */
+export const ELLIPSE_TILT = Math.PI / 6;
+
+/**
+ * Two nested ellipses: the circle layout squeezed along one axis and tilted,
+ * so it is strongly elongated in a direction of its own. Every point — the
+ * noise offsets included — passes through one linear map, so the label noise
+ * stays proportional to the gap between the inner ellipse and the outer ring.
+ */
+export function classifyEllipseData(numSamples: number, noise: number): Example2D[] {
+  const cos = Math.cos(ELLIPSE_TILT);
+  const sin = Math.sin(ELLIPSE_TILT);
+  return classifyCircleData(numSamples, noise).map(({ x, y, label }) => ({
+    // Squeeze y first (x is the long axis), then rotate by the tilt.
+    x: x * cos - y * ELLIPSE_AXIS_RATIO * sin,
+    y: x * sin + y * ELLIPSE_AXIS_RATIO * cos,
+    label,
+  }));
 }
 
 export function classifyXORData(numSamples: number, noise: number): Example2D[] {

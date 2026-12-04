@@ -23,6 +23,7 @@ export type { InputFeature } from "./inputs";
 
 export {
   classifyCircleData,
+  classifyEllipseData,
   classifySpiralData,
   classifyTwoGaussData,
   classifyXORData,
@@ -31,6 +32,8 @@ export {
   DATASETS_2D_REGRESSION,
   DEFAULT_DATASET_2D_CLASSIFICATION,
   DEFAULT_DATASET_2D_REGRESSION,
+  ELLIPSE_AXIS_RATIO,
+  ELLIPSE_TILT,
   isDataset2DClassificationId,
   isDataset2DRegressionId,
   NUM_SAMPLES,

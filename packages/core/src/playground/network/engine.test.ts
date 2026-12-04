@@ -29,6 +29,15 @@ describe("PlaygroundEngine", () => {
     expect(engine.boundary[engine.outputNodeId]).toBeDefined();
   });
 
+  it("trains and reduces loss on ellipse data", () => {
+    const engine = new PlaygroundEngine({ dataset: "ellipse", networkShape: [4], numHiddenLayers: 1 });
+    const initialLoss = engine.lossTrain;
+    for (let i = 0; i < 20; i++) engine.step();
+    expect(engine.epoch).toBe(20);
+    expect(engine.lossTrain).toBeLessThanOrEqual(initialLoss);
+    expect(engine.boundary[engine.outputNodeId]).toBeDefined();
+  });
+
   it("keeps lastGradient after step() so multi-layer edge viz survives loss refresh", () => {
     const engine = new PlaygroundEngine({
       dataset: "circle",

@@ -22,7 +22,7 @@ import type { CurveStore, TrainingStats } from "./NetworkBoundaryContext";
 import type { EdgeVizMode, LayoutVizMode } from "./graphAdapter";
 import { PlayStartingOverlay } from "../PlayStartingOverlay";
 
-const DATASETS_2D_CLASSIFICATION: NetworkDatasetId[] = ["circle", "xor", "gauss", "spiral"];
+const DATASETS_2D_CLASSIFICATION: NetworkDatasetId[] = ["circle", "ellipse", "xor", "gauss", "spiral"];
 const DATASETS_2D_REGRESSION: NetworkDatasetId[] = ["sinSin"];
 const DATASETS_1D_CLASSIFICATION: Dataset1DId[] = ["gauss1d", "threshold", "twoClusters"];
 const DATASETS_1D_REGRESSION: Dataset1DId[] = ["sine", "linear", "cubic", "step"];
