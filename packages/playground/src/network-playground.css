@@ -2129,27 +2129,6 @@
   flex-shrink: 0;
 }
 
-.nn-inspired-by {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--nn-text-muted);
-  text-align: center;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.nn-inspired-by a {
-  color: var(--nn-accent);
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.nn-inspired-by a:hover {
-  color: var(--nn-accent-hover);
-  text-decoration: underline;
-}
-
 .nn-immersive-body {
   flex: 1;
   min-height: 0;
@@ -2540,6 +2519,16 @@
   font-size: 0.6875rem;
 }
 
+.ag-palette-variable-icon {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Label beside the select, so the select sits level with the toolbar buttons. */
 .ag-toolbar-preset {
   flex-direction: row;
@@ -2650,9 +2639,9 @@
   background: #fff;
 }
 
-/* An input value is a circle, as tall as a node, with its name and number
-   centred inside. The 64px box is the one the adapter declares for an input. */
-.ag-node--input {
+/* A leaf value is a circle, as tall as a node, with its name and number
+   centred inside. The 64px box is the one the adapter declares for a leaf. */
+.ag-node--leaf {
   width: 64px;
   height: 64px;
   padding: 0;
@@ -2662,19 +2651,19 @@
   text-align: center;
 }
 
-.ag-node--input .ag-node-head {
+.ag-node--leaf .ag-node-head {
   justify-content: center;
 }
 
 /* The bottom of a circle is its narrowest part, and the gradient line is the widest. */
-.ag-node--input .ag-node-grad {
+.ag-node--leaf .ag-node-grad {
   font-size: 0.625rem;
   margin: 0 0.1875rem;
 }
 
 /* A name or a number too long for the circle ends in an ellipsis, not outside it. */
-.ag-node--input .ag-node-value,
-.ag-node--input .ag-node-grad {
+.ag-node--leaf .ag-node-value,
+.ag-node--leaf .ag-node-grad {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

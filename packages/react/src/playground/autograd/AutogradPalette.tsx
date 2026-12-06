@@ -33,7 +33,15 @@ export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void
             }}
             title={t.opLabels[op]}
           >
-            <span className="nn-network-palette-icon ag-palette-icon">{OP_SPECS[op].symbol}</span>
+            <span className="nn-network-palette-icon ag-palette-icon">
+              {op === "input" ? (
+                <svg className="ag-palette-variable-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5.5 4.5C8 8.5 12.5 15.5 18.5 20M18.5 4C15 8.5 10 14.5 5 19.5" />
+                </svg>
+              ) : (
+                OP_SPECS[op].symbol
+              )}
+            </span>
             <span className="nn-network-palette-label">{t.opLabels[op]}</span>
           </div>
         ))}

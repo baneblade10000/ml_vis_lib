@@ -48,8 +48,7 @@ function NodeBody({ data }: { data: AutogradNodeData }) {
   return (
     <>
       <div className="ag-node-head">
-        {/* An input is a circle with its name inside: the generic "x" would only crowd it. */}
-        {data.op !== "input" && <span className="ag-node-symbol">{data.symbol}</span>}
+        {!data.isLeaf && <span className="ag-node-symbol">{data.symbol}</span>}
         <span className="ag-node-label">{data.label}</span>
       </div>
       <div className="ag-node-stats">

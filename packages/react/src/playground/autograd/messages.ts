@@ -42,7 +42,7 @@ export type AutogradMessages = {
 };
 
 const OP_LABELS_EN: Record<string, string> = {
-  input: "Input",
+  input: "Variable",
   const: "Const",
   add: "Add",
   mul: "Multiply",
@@ -55,7 +55,7 @@ const OP_LABELS_EN: Record<string, string> = {
 };
 
 const OP_LABELS_RU: Record<string, string> = {
-  input: "Вход",
+  input: "Переменная",
   const: "Константа",
   add: "Сложение",
   mul: "Умножение",

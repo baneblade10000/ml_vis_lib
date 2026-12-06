@@ -682,17 +682,6 @@ export function NeuralNetworkPlayground({ initialConfig, toolbarStart, toolbarEn
           )}
         </div>
 
-        <p className="nn-inspired-by">
-          {t.inspiredBy}{" "}
-          <a
-            href="https://playground.tensorflow.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t.inspiredBySource}
-          </a>
-        </p>
-
         <div className="nn-toolbar-group nn-toolbar-group--params">
           <div className="nn-toolbar-stat">
             <span className="label">{t.epoch}</span>

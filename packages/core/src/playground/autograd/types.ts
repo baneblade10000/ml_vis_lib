@@ -67,7 +67,7 @@ export interface OpSpec {
 }
 
 export const OP_SPECS: Record<AutogradOp, OpSpec> = {
-  input: { symbol: "x", label: "Input", arity: 0, ordered: false, leaf: true },
+  input: { symbol: "x", label: "Variable", arity: 0, ordered: false, leaf: true },
   const: { symbol: "c", label: "Const", arity: 0, ordered: false, leaf: true },
   add: { symbol: "+", label: "Add", arity: Infinity, ordered: false, leaf: false },
   mul: { symbol: "×", label: "Multiply", arity: Infinity, ordered: false, leaf: false },

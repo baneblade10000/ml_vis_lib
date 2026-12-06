@@ -110,8 +110,8 @@ export function autogradToFlow(
     const fed = new Set(graph.inputEdges(node.id).map((edge) => edge.slot));
     const inputPorts = Array.from({ length: graph.inputPortCount(node.id) }, (_, port) => fed.has(port));
     const height = autogradNodeHeight(inputPorts.length);
-    // An input is a circle: as wide as a node is tall.
-    const width = node.op === "input" ? height : AUTOGRAD_NODE_WIDTH;
+    // A leaf is a circle: as wide as a node is tall.
+    const width = node.isLeaf ? height : AUTOGRAD_NODE_WIDTH;
     // A handle's box as React Flow measures it in the DOM, so that declaring it here gives the same bounds.
     const box = (x: number, y: number) => ({
       x: x - PORT_SIZE / 2,

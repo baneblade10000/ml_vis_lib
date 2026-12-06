@@ -67,8 +67,6 @@ export type NetworkMessages = {
   inspectorBias: string;
   removeEdge: string;
   removeNode: string;
-  inspiredBy: string;
-  inspiredBySource: string;
 };
 
 export const networkMessages: Record<Locale, NetworkMessages> = {
@@ -165,8 +163,6 @@ export const networkMessages: Record<Locale, NetworkMessages> = {
     inspectorBias: "Bias",
     removeEdge: "Remove edge",
     removeNode: "Remove node",
-    inspiredBy: "Inspired by",
-    inspiredBySource: "TensorFlow Playground",
   },
   ru: {
     reset: "Сброс",
@@ -261,8 +257,6 @@ export const networkMessages: Record<Locale, NetworkMessages> = {
     inspectorBias: "Смещение",
     removeEdge: "Удалить ребро",
     removeNode: "Удалить узел",
-    inspiredBy: "Вдохновлено",
-    inspiredBySource: "TensorFlow Playground",
   },
 };
 
