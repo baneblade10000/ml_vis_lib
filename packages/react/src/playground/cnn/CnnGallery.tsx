@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { renderValueMatrix } from "@ml-vis/core/charts";
 import { ImageExample, SignalExample } from "@ml-vis/core/cnn";
 import { useCnnMessages } from "./messages";
@@ -15,11 +15,17 @@ export interface CnnGalleryProps {
   datasetLabels: Record<string, string>;
 }
 
-function ImageThumb({ example, prediction, selected, onClick }: {
+/**
+ * Thumbs take `index` + a stable `onSelect`, not a per-render lambda, so
+ * `memo` holds while Play ticks land: the example pixels never change during a
+ * run, and re-painting 24 thumbnails per tick was pure waste.
+ */
+const ImageThumb = memo(function ImageThumb({ example, prediction, selected, index, onSelect }: {
   example: ImageExample;
   prediction: number;
   selected: boolean;
-  onClick: () => void;
+  index: number;
+  onSelect: (index: number) => void;
 }) {
   const heatRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,20 +51,21 @@ function ImageThumb({ example, prediction, selected, onClick }: {
     <button
       type="button"
       className={`cnn-gallery-item${selected ? " selected" : ""}${correct ? " correct" : " wrong"}`}
-      onClick={onClick}
+      onClick={() => onSelect(index)}
       title={`label ${example.label} → pred ${predicted.toFixed(2)}`}
     >
       <canvas ref={heatRef} width={example.pixels.length} height={example.pixels.length} hidden aria-hidden />
       <canvas ref={canvasRef} width={28} height={28} className="cnn-gallery-canvas" />
     </button>
   );
-}
+});
 
-function SignalThumb({ example, prediction, selected, onClick }: {
+const SignalThumb = memo(function SignalThumb({ example, prediction, selected, index, onSelect }: {
   example: SignalExample;
   prediction: number;
   selected: boolean;
-  onClick: () => void;
+  index: number;
+  onSelect: (index: number) => void;
 }) {
   const heatRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -84,17 +91,21 @@ function SignalThumb({ example, prediction, selected, onClick }: {
     <button
       type="button"
       className={`cnn-gallery-item cnn-gallery-item--signal${selected ? " selected" : ""}${correct ? " correct" : " wrong"}`}
-      onClick={onClick}
+      onClick={() => onSelect(index)}
       title={`label ${example.label} → pred ${predicted.toFixed(2)}`}
     >
       <canvas ref={heatRef} width={example.values.length} height={1} hidden aria-hidden />
       <canvas ref={canvasRef} width={56} height={12} className="cnn-gallery-canvas" />
     </button>
   );
-}
+});
 
-/** Input gallery + dataset picker. Items are tinted by prediction correctness. */
-export function CnnGallery({
+/**
+ * Input gallery + dataset picker. Items are tinted by prediction correctness.
+ * Memoized: examples and predictions ride full snapshots only, so Play ticks
+ * leave the gallery alone.
+ */
+export const CnnGallery = memo(function CnnGallery({
   mode,
   examples,
   predictions,
@@ -133,7 +144,8 @@ export function CnnGallery({
               example={ex as ImageExample}
               prediction={predictions[i] ?? 0.5}
               selected={i === inspectedIndex}
-              onClick={() => onSelectExample(i)}
+              index={i}
+              onSelect={onSelectExample}
             />
           ) : (
             <SignalThumb
@@ -141,11 +153,12 @@ export function CnnGallery({
               example={ex as SignalExample}
               prediction={predictions[i] ?? 0.5}
               selected={i === inspectedIndex}
-              onClick={() => onSelectExample(i)}
+              index={i}
+              onSelect={onSelectExample}
             />
           ),
         )}
       </div>
     </div>
   );
-}
+});

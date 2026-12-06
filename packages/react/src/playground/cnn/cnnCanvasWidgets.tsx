@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { renderValueMatrix } from "@ml-vis/core/charts";
 import { weightColor, weightValueNormalized } from "@ml-vis/core/network";
 import { CNN_CELL_PX, cnnGridPx } from "./cnnAdapter";
+import { useTilePainter } from "./featureMapPaint";
 import type { RfRect } from "./receptiveField";
 
 export function drawRfOverlay(
@@ -38,64 +39,78 @@ export function normalizeWeightMap(map: number[][]): number[][] {
   return map.map((row) => row.map((w) => weightValueNormalized(w)));
 }
 
-/** Per-filter bias chip on the numeric scale. */
-export function ConvBiasIndicator({ bias }: { bias: number }) {
-  return (
-    <span
-      className="cnn-filter-bias"
-      data-sign={bias >= 0 ? "pos" : "neg"}
-      aria-hidden
-      title={`bias ${bias.toFixed(3)}`}
-      style={{ background: weightColor(weightValueNormalized(bias)) }}
-    />
-  );
-}
-
 /**
- * Mini pixelated kernel — same {@link CNN_CELL_PX} as feature maps.
+ * Mini pixelated kernel — same {@link CNN_CELL_PX} as feature maps. Reads its
+ * map and bias late, at paint time: a worker tick re-runs the painter (see
+ * `useTilePainter`) and the tile never re-renders for a live value.
  */
 export function KernelMini({
-  map,
+  layerId,
+  getMap,
+  getBias,
   label,
-  bias,
   selected = false,
   interactive = false,
   onSelect,
 }: {
-  map: number[][];
+  /** Registry key — the layer node this tile belongs to. */
+  layerId: string;
+  /** Live kernel map for this tile. */
+  getMap: () => number[][];
+  /** Live per-filter bias; the chip is part of the tile when this yields a number. */
+  getBias?: () => number | undefined;
   label?: string;
-  bias?: number;
   selected?: boolean;
   interactive?: boolean;
   onSelect?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const heatRef = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLSpanElement>(null);
+  // Structure (kernel size, chip or not) only changes with the topology.
+  const map = getMap();
   const rows = map.length;
   const cols = map[0]?.length ?? 0;
   const { w, h } = cnnGridPx(Math.max(1, rows), Math.max(1, cols));
+  const bias = getBias?.();
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current;
     const heat = heatRef.current;
-    if (!canvas || !heat || !rows || !cols) return;
+    if (!canvas || !heat) return;
+    const map = getMap();
+    if (!map.length || !map[0]?.length) return;
     renderValueMatrix(heat, normalizeWeightMap(map), { layout: "row-major" });
-    const { w: bw, h: bh } = cnnGridPx(rows, cols);
-    canvas.width = bw;
-    canvas.height = bh;
-    canvas.style.width = `${bw}px`;
-    canvas.style.height = `${bh}px`;
+    const { w: bw, h: bh } = cnnGridPx(map.length, map[0]!.length);
+    // Resizing clears the canvas and dirties style: only when the grid really changed.
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+      canvas.style.width = `${bw}px`;
+      canvas.style.height = `${bh}px`;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, bw, bh);
     ctx.drawImage(heat, 0, 0, bw, bh);
-  }, [map, rows, cols]);
 
-  const paintRef = useRef(paint);
-  paintRef.current = paint;
-  useLayoutEffect(() => paintRef.current(), [paint]);
+    // The bias chip and tooltip follow the live bias.
+    const bias = getBias?.();
+    if (typeof bias !== "number" || !Number.isFinite(bias)) return;
+    const chip = chipRef.current;
+    if (chip) {
+      chip.style.background = weightColor(weightValueNormalized(bias));
+      chip.dataset.sign = bias >= 0 ? "pos" : "neg";
+      chip.title = `bias ${bias.toFixed(3)}`;
+    }
+    if (wrapRef.current) {
+      wrapRef.current.title = `${label ?? "kernel"} · bias ${bias.toFixed(3)}`;
+    }
+  }, [getMap, getBias, label]);
+  useTilePainter(layerId, paint);
 
   if (!rows || !cols) {
     return (
@@ -114,6 +129,7 @@ export function KernelMini({
 
   return (
     <div
+      ref={wrapRef}
       className={`cnn-kernel-with-bias${interactive ? " cnn-kernel-with-bias--pick nodrag nopan" : ""}${selected ? " cnn-kernel-with-bias--selected" : ""}`}
       title={title}
       onPointerDown={
@@ -126,7 +142,14 @@ export function KernelMini({
       }
     >
       {typeof bias === "number" && Number.isFinite(bias) && (
-        <ConvBiasIndicator bias={bias} />
+        <span
+          ref={chipRef}
+          className="cnn-filter-bias"
+          data-sign={bias >= 0 ? "pos" : "neg"}
+          aria-hidden
+          title={`bias ${bias.toFixed(3)}`}
+          style={{ background: weightColor(weightValueNormalized(bias)) }}
+        />
       )}
       <div className="cnn-kernel-mini" style={{ width: w, height: h }}>
         <canvas ref={heatRef} width={cols} height={rows} hidden aria-hidden />
@@ -137,17 +160,28 @@ export function KernelMini({
 }
 
 /** Render a 1-D signal — each sample is {@link CNN_CELL_PX} wide. */
-export function Signal1DCanvas({ values }: { values: number[] }) {
+export function Signal1DCanvas({
+  layerId,
+  getValues,
+}: {
+  /** Registry key — the layer node this tile belongs to. */
+  layerId: string;
+  /** Live samples for this channel. */
+  getValues: () => number[];
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const heatRef = useRef<HTMLCanvasElement>(null);
-  const n = Math.max(1, values.length);
+  // Structure (signal length) only changes with the topology.
+  const n = Math.max(1, getValues().length);
   const bw = n * CNN_CELL_PX;
   const bh = CNN_CELL_PX;
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current;
     const heat = heatRef.current;
-    if (!canvas || !heat || !values.length) return;
+    if (!canvas || !heat) return;
+    const values = getValues();
+    if (!values.length) return;
     const mat = [values.slice()];
     renderValueMatrix(heat, mat, { layout: "row-major", palette: "gray" });
     if (canvas.width !== bw || canvas.height !== bh) {
@@ -162,11 +196,8 @@ export function Signal1DCanvas({ values }: { values: number[] }) {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, bw, bh);
     ctx.drawImage(heat, 0, 0, bw, bh);
-  }, [values, bw, bh]);
-
-  const paintRef = useRef(paint);
-  paintRef.current = paint;
-  useLayoutEffect(() => paintRef.current(), [paint]);
+  }, [getValues, bw, bh]);
+  useTilePainter(layerId, paint);
 
   return (
     <div className="cnn-feature-cell cnn-feature-cell--signal" style={{ width: bw, height: bh }}>

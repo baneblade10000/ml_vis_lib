@@ -5,7 +5,7 @@ import { useTransformerMessages } from "./messages";
 import { AttentionHeatmap } from "./AttentionHeatmap";
 import { TransformerArchitecture } from "./TransformerArchitecture";
 import { LossSparkline } from "./LossSparkline";
-import { TokenStrip } from "./TokenStrip";
+import { TokenStrip, sentenceLabels } from "./TokenStrip";
 
 /** Worker protocol mirrored from the playground app's transformerWorker.ts. */
 export type ToTransformerWorkerMessage =
@@ -136,8 +136,9 @@ export function TransformerPlayground({
   }, [snapshot]);
 
   const labels = snapshot?.labels ?? [];
-  const encLabels = snapshot?.encInTokens.map((tok) => labels[tok] ?? "?") ?? [];
-  const decLabels = snapshot?.decInTokens.map((tok) => labels[tok] ?? "?") ?? [];
+  // The heatmaps spell the sentences the way the strips do.
+  const encLabels = snapshot ? sentenceLabels(snapshot.encInTokens, labels) : [];
+  const decLabels = snapshot ? sentenceLabels(snapshot.decInTokens, labels) : [];
 
   return (
     <div className="tf-playground">

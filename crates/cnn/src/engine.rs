@@ -342,6 +342,14 @@ impl PlaygroundEngine {
         self.push_loss_history();
     }
 
+    /// Test loss alone — a forward pass over the test range, without accuracy
+    /// or a history push. Cheap enough to repeat on play frames, unlike
+    /// [`Self::refresh_accuracy_sampled`], so the test curve moves between
+    /// accuracy refreshes instead of stair-stepping.
+    pub fn refresh_loss_test(&mut self) {
+        self.loss_test = self.eval_loss_range(self.n_train..self.n);
+    }
+
     pub fn push_loss_history(&mut self) {
         if let Some(last) = self.loss_history.last_mut() {
             if last.epoch == self.epoch {
@@ -355,6 +363,38 @@ impl PlaygroundEngine {
             train: self.loss_train,
             test: self.loss_test,
         });
+    }
+
+    /// Loss curve reduced to at most `max_points` points for transport to the UI.
+    /// The history holds one point per epoch, so consecutive points are averaged
+    /// into equal-width epoch buckets: the curve stays whole (no sliding window)
+    /// and an index-proportional x axis stays linear in epochs. The full history
+    /// is kept here; this is only the view sent on every play tick.
+    pub fn loss_history_view(&self, max_points: usize) -> Vec<LossPoint> {
+        let n = self.loss_history.len();
+        let max_points = max_points.max(2);
+        if n <= max_points {
+            return self.loss_history.clone();
+        }
+        let step = n.div_ceil(max_points);
+        let mut out = Vec::with_capacity(n.div_ceil(step));
+        let mut start = 0;
+        while start < n {
+            let end = (start + step).min(n);
+            let (mut train, mut test) = (0.0f64, 0.0f64);
+            for p in &self.loss_history[start..end] {
+                train += f64::from(p.train);
+                test += f64::from(p.test);
+            }
+            let len = (end - start) as f64;
+            out.push(LossPoint {
+                epoch: start + (step - 1) / 2,
+                train: (train / len) as f32,
+                test: (test / len) as f32,
+            });
+            start = end;
+        }
+        out
     }
 
     pub fn stats(&self) -> TrainStatsDto {
@@ -488,4 +528,65 @@ fn example_1d_from(images1d: &[f32], idx: usize) -> Signal {
     let base = idx * SIGNAL_LENGTH;
     let row: Vec<f32> = images1d[base..base + SIGNAL_LENGTH].to_vec();
     vec![row]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// History with one point per epoch: `train == epoch`, `test == 2 * epoch`.
+    fn engine_with_history(epochs: usize) -> PlaygroundEngine {
+        let mut engine = PlaygroundEngine::new(CnnConfig::default());
+        for epoch in 0..epochs {
+            engine.epoch = epoch;
+            engine.loss_train = epoch as f32;
+            engine.loss_test = 2.0 * epoch as f32;
+            engine.push_loss_history();
+        }
+        engine
+    }
+
+    #[test]
+    fn refresh_loss_test_updates_only_the_test_loss() {
+        let mut engine = PlaygroundEngine::new(CnnConfig::default());
+        let size = engine.config.image_size();
+        let n = 4;
+        let flat = vec![0.1f32; n * size * size];
+        let labels = vec![0, 1, 0, 1];
+        engine.set_data_2d(&flat, &labels, n, 2);
+        let history_len = engine.loss_history.len();
+
+        engine.loss_test = -1.0;
+        engine.acc_test = -1.0;
+        engine.refresh_loss_test();
+
+        assert!(engine.loss_test >= 0.0);
+        // No accuracy recompute, no history point — that's refresh_accuracy_sampled's job.
+        assert_eq!(engine.acc_test, -1.0);
+        assert_eq!(engine.loss_history.len(), history_len);
+    }
+
+    #[test]
+    fn loss_history_view_passes_short_histories_through() {
+        let view = engine_with_history(50).loss_history_view(1200);
+        assert_eq!(view.len(), 50);
+        assert_eq!(view[7].train, 7.0);
+        assert_eq!(view[7].test, 14.0);
+    }
+
+    #[test]
+    fn loss_history_view_is_bounded_and_keeps_the_whole_curve() {
+        let n = 7500;
+        let view = engine_with_history(n).loss_history_view(1200);
+        // step = ceil(7500 / 1200) = 7 → 1071 full buckets + one partial, each a mean.
+        let step = n.div_ceil(1200);
+        assert!(view.len() <= 1200);
+        assert_eq!(view.len(), n.div_ceil(step));
+        assert_eq!(view[0].train, 3.0); // mean of epochs 0..=6
+        assert_eq!(view[0].test, 6.0);
+        assert_eq!(view[1].train, 10.0); // mean of epochs 7..=13
+        assert_eq!(view.last().unwrap().train, 7498.0); // partial bucket 7497..=7499
+        // Equal epoch width per bucket → an index-proportional x axis stays linear.
+        assert!(view.windows(2).all(|w| w[1].epoch - w[0].epoch == step));
+    }
 }

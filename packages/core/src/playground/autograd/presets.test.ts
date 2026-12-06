@@ -3,8 +3,9 @@ import type { AutogradGraph, AutogradNode } from "./graph";
 import { AUTOGRAD_PRESETS, buildAutogradPreset, type AutogradPresetId } from "./presets";
 import { OP_SPECS } from "./types";
 
-// Node box as the playground renders it; mirrors AUTOGRAD_NODE_WIDTH and
-// autogradNodeHeight in the React adapter.
+// Node box as the playground renders it; mirrors AUTOGRAD_NODE_WIDTH,
+// AUTOGRAD_NODE_HEIGHT and autogradNodeHeight in the React adapter. An input
+// is a circle, as wide as a node is tall.
 const NODE_WIDTH = 96;
 const NODE_HEIGHT = 64;
 const PORT_SPACING = 16;
@@ -12,6 +13,10 @@ const PORT_SPACING = 16;
 /** A node is as tall as its input ports need: the base height, or one that keeps their spacing. */
 function nodeHeight(graph: AutogradGraph, node: AutogradNode): number {
   return Math.max(NODE_HEIGHT, (graph.inputPortCount(node.id) + 1) * PORT_SPACING);
+}
+
+function nodeWidth(node: AutogradNode): number {
+  return node.op === "input" ? NODE_HEIGHT : NODE_WIDTH;
 }
 
 const [h1, h2, h3] = [0.5 * 1 - 1 * 0.5 + 0.25, -0.5 * 1 + 1 * 0.5 - 0.25, 1 * 1 + 0.5 * 0.5].map(Math.tanh);
@@ -68,7 +73,7 @@ describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
     const boxes = [...g.nodes.values()].map((n) => {
       const position = g.positions.get(n.id);
       expect(position, `node ${n.label} has no position`).toBeDefined();
-      return { x: position!.x, y: position!.y, width: NODE_WIDTH, height: nodeHeight(g, n) };
+      return { x: position!.x, y: position!.y, width: nodeWidth(n), height: nodeHeight(g, n) };
     });
 
     for (let i = 0; i < boxes.length; i++) {

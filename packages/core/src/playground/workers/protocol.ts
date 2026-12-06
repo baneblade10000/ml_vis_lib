@@ -22,10 +22,26 @@ export interface CnnLayerView {
   weightMag: number | null;
 }
 
+/** Fields of a CNN snapshot that a play / inspect tick may leave out. */
+export type CnnCarriedFields =
+  | "config"
+  | "layers"
+  | "galleryExamples"
+  | "galleryPredictions"
+  | "kernels";
+
+/**
+ * CNN snapshot as consumers see it: every field present. Play and inspect
+ * ticks omit the {@link CnnCarriedFields} — they only change on a full snapshot
+ * (`kernels`: whenever the worker refreshes them) — and `CnnTrainClient` fills
+ * them in from the latest snapshot that carried each one, by reference, so a
+ * field that did not change keeps its identity across ticks.
+ */
 export interface CnnTrainSnapshot {
   kind: "cnn";
   config: CnnConfig;
   stats: TrainingStats;
+  /** Bounded by the engine: past a cap, epochs are averaged into equal-width buckets. */
   lossHistory: LossHistoryPoint[];
   layers: CnnLayerView[];
   featureMaps: FeatureMapSnapshot[];
@@ -36,6 +52,15 @@ export interface CnnTrainSnapshot {
   loss: number;
   probability: number;
 }
+
+/**
+ * Wire form of {@link CnnTrainSnapshot}: what the worker posts. Full snapshots
+ * (ready / rebuilt / pause / step / command) carry every field; play and
+ * inspect ticks leave out what did not change. Re-cloning the gallery's pixels
+ * on every tick was the larger half of each tick's payload.
+ */
+export type CnnTrainWireSnapshot = Omit<CnnTrainSnapshot, CnnCarriedFields> &
+  Partial<Pick<CnnTrainSnapshot, CnnCarriedFields>>;
 
 export interface NetworkTrainSnapshot {
   kind: "network";
@@ -78,7 +103,7 @@ export interface MlpTrainSnapshot {
   payload: PlaygroundPayload;
 }
 
-export type TrainSnapshot = CnnTrainSnapshot | NetworkTrainSnapshot | MlpTrainSnapshot;
+export type TrainSnapshot = CnnTrainWireSnapshot | NetworkTrainSnapshot | MlpTrainSnapshot;
 
 export type ToTrainWorker =
   | { type: "init"; config: unknown }
@@ -91,10 +116,25 @@ export type ToTrainWorker =
   | { type: "command"; name: string; args?: unknown }
   | { type: "dispose" };
 
+/**
+ * Loss-curve delta, posted from the CNN play loop between snapshot ticks so
+ * the chart redraws at display rate instead of tick rate. `from` is an index
+ * into the loss-history view sent with the last snapshot: replace the tail
+ * from `from` with `points`. The view's epoch buckets are stable, so only the
+ * tail ever differs — a bucket-width change sends `from: 0` (a full replace).
+ */
+export interface LossTail {
+  type: "loss-tail";
+  from: number;
+  points: LossHistoryPoint[];
+  stats: TrainingStats;
+}
+
 export type FromTrainWorker =
   | { type: "ready"; snapshot: TrainSnapshot }
   | { type: "tick"; snapshot: TrainSnapshot }
   | { type: "rebuilt"; reason: TrainRebuildReason; snapshot: TrainSnapshot }
+  | LossTail
   | { type: "error"; message: string };
 
 /** Buffers inside a snapshot that should move (not copy) across postMessage. */

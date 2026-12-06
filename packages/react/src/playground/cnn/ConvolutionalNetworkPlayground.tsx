@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CNN_DATASET_IDS_1D, CNN_DATASET_IDS_2D, DEFAULT_CNN_CONFIG, CnnTrainClient, canUseTrainWorkers, type CnnActivationId, type CnnCommandArgs, type CnnConfig, type CnnMode, type CnnRegularizationId, type CnnTrainSnapshot, type FeatureMapSnapshot, type ImageExample, type LayerShape, type LossHistoryPoint, type PlaygroundOptimizerId, type SignalExample } from "@ml-vis/core/cnn";
+import { CNN_DATASET_IDS_1D, CNN_DATASET_IDS_2D, DEFAULT_CNN_CONFIG, CnnTrainClient, canUseTrainWorkers, type CnnActivationId, type CnnCommandArgs, type CnnConfig, type CnnMode, type CnnRegularizationId, type CnnTrainSnapshot, type FeatureMapSnapshot, type ImageExample, type LayerShape, type PlaygroundOptimizerId, type SignalExample } from "@ml-vis/core/cnn";
 import { numericScaleGradient } from "@ml-vis/core/network";
-import { NetworkLossChart } from "../network/NetworkLossChart";
+import { CnnLossChart } from "./CnnLossChart";
 import { CnnFlowGraph } from "./CnnFlowGraph";
 import { CnnArchitecturePanel } from "./CnnArchitecturePanel";
 import { CnnTrainingPanel } from "./CnnTrainingPanel";
@@ -10,7 +10,8 @@ import { CnnInspector } from "./CnnInspector";
 import { CnnGallery } from "./CnnGallery";
 import { formatCnnNodeLabel } from "./cnnAdapter";
 import { useCnnMessages } from "./messages";
-import { paintAllFeatureMapsAfterCommit } from "./featureMapPaint";
+import { paintAllFeatureMaps } from "./featureMapPaint";
+import { createLossChartStore } from "./lossChartStore";
 import type { CnnPlayViz, CnnTrainingStats, FeatureMapStore } from "./featureMapContext";
 import { PlayStartingOverlay, dismissStartingAfterPaint } from "../PlayStartingOverlay";
 
@@ -104,11 +105,14 @@ export function ConvolutionalNetworkPlayground({
   const [playing, setPlaying] = useState(false);
   const [starting, setStarting] = useState(false);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
-  const [paintGeneration, setPaintGeneration] = useState(0);
-  /** Curve + scalars — updated every worker tick (not throttled with RF snapshot). */
-  const [lossHistory, setLossHistory] = useState<LossHistoryPoint[]>([]);
-  const [chartLoss, setChartLoss] = useState({ train: 0, test: 0 });
-  const requestPaint = useCallback(() => setPaintGeneration((n) => n + 1), []);
+  /**
+   * Loss curve + scalars — pushed on every worker tick (not throttled with the
+   * RF snapshot) outside the React tree, so a tick re-renders the chart alone.
+   * Between ticks the worker posts `loss-tail` deltas, spliced in below.
+   * Node canvases do not re-render for a tick either: they repaint through the
+   * painter registry (`paintAllFeatureMaps`) straight from the refs below.
+   */
+  const lossChart = useMemo(() => createLossChartStore(), []);
 
   const featureMapRef = useRef<FeatureMapStore>({});
   const statsRef = useRef<CnnTrainingStats>({
@@ -131,11 +135,25 @@ export function ConvolutionalNetworkPlayground({
   const trainAccValRef = useRef<HTMLSpanElement>(null);
   const testLossValRef = useRef<HTMLSpanElement>(null);
 
+  // Text is written only when it changes: an identical write still dirties layout,
+  // and this runs on every tick.
   const flushToolbarDom = useCallback((stats: CnnTrainingStats) => {
-    if (epochValRef.current) epochValRef.current.textContent = stats.epoch.toLocaleString();
-    if (testAccValRef.current) testAccValRef.current.textContent = `${(stats.accTest * 100).toFixed(0)}%`;
-    if (trainAccValRef.current) trainAccValRef.current.textContent = `${(stats.accTrain * 100).toFixed(0)}%`;
-    if (testLossValRef.current) testLossValRef.current.textContent = stats.lossTest.toFixed(3);
+    const epoch = stats.epoch.toLocaleString();
+    const accTest = `${(stats.accTest * 100).toFixed(0)}%`;
+    const accTrain = `${(stats.accTrain * 100).toFixed(0)}%`;
+    const lossTest = stats.lossTest.toFixed(3);
+    if (epochValRef.current && epochValRef.current.textContent !== epoch) {
+      epochValRef.current.textContent = epoch;
+    }
+    if (testAccValRef.current && testAccValRef.current.textContent !== accTest) {
+      testAccValRef.current.textContent = accTest;
+    }
+    if (trainAccValRef.current && trainAccValRef.current.textContent !== accTrain) {
+      trainAccValRef.current.textContent = accTrain;
+    }
+    if (testLossValRef.current && testLossValRef.current.textContent !== lossTest) {
+      testLossValRef.current.textContent = lossTest;
+    }
   }, []);
 
   const applySnapshot = useCallback(
@@ -161,6 +179,9 @@ export function ConvolutionalNetworkPlayground({
         }
         featureMapRef.current = store;
       }
+      // One pass over the registered tile painters: the live pixels are on screen
+      // before any React work, and no component re-renders for them.
+      paintAllFeatureMaps();
       flushToolbarDom(statsRef.current);
       if (awaitingFirstPlayPaintRef.current && playingRef.current) {
         awaitingFirstPlayPaintRef.current = false;
@@ -168,14 +189,15 @@ export function ConvolutionalNetworkPlayground({
       }
 
       // Chart follows every tick (history is pushed each paint in the worker).
-      if (snap.lossHistory.length > 0) {
-        setLossHistory(snap.lossHistory);
-      }
-      setChartLoss({ train: snap.stats.lossTrain, test: snap.stats.lossTest });
+      lossChart.set({
+        history: snap.lossHistory.length > 0 ? snap.lossHistory : lossChart.value.history,
+        lossTrain: snap.stats.lossTrain,
+        lossTest: snap.stats.lossTest,
+      });
 
       const now = performance.now();
       const playingNow = playingRef.current;
-      // During play, refresh RF node data ~12 Hz; canvases paint via paintGeneration.
+      // During play, refresh RF node data ~12 Hz; canvases paint via the registry.
       if (!playingNow || now - lastReactFlushRef.current >= 80) {
         lastReactFlushRef.current = now;
         setSnapshot((prev) => {
@@ -204,9 +226,8 @@ export function ConvolutionalNetworkPlayground({
           };
         });
       }
-      requestPaint();
     },
-    [flushToolbarDom, requestPaint],
+    [flushToolbarDom, lossChart],
   );
 
   // Boot train worker (Burn WASM from playground, or legacy factory).
@@ -218,6 +239,17 @@ export function ConvolutionalNetworkPlayground({
     const client = new CnnTrainClient({
       createWorker,
       onTick: applySnapshot,
+      // Between snapshot ticks the curve grows by deltas, so it advances at
+      // display rate instead of jumping once per tick.
+      onLossTail: ({ from, points, stats }) => {
+        const prev = lossChart.value;
+        if (from > prev.history.length) return; // out of sync — the next tick resyncs
+        lossChart.set({
+          history: prev.history.slice(0, from).concat(points),
+          lossTrain: stats.lossTrain,
+          lossTest: stats.lossTest,
+        });
+      },
       onError: (message) => console.error("[cnn train worker]", message),
     });
     clientRef.current = client;
@@ -232,10 +264,6 @@ export function ConvolutionalNetworkPlayground({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createWorker]);
-
-  useEffect(() => {
-    paintAllFeatureMapsAfterCommit();
-  }, [paintGeneration]);
 
   // Drive play/pause on the worker.
   useEffect(() => {
@@ -355,11 +383,36 @@ export function ConvolutionalNetworkPlayground({
     cmd("regenerateData");
   }, [cmd]);
 
+  /** Latest snapshot for callbacks that must keep a stable identity. */
+  const snapshotRef = useRef<CnnTrainSnapshot | null>(null);
+  snapshotRef.current = snapshot;
+
   const selectedSpecIndex = useMemo(() => {
     if (!snapshot || !selectedLayerId) return null;
     const idx = snapshot.layers.findIndex((l) => l.id === selectedLayerId) - 1;
     return idx >= 0 && idx < snapshot.config.layers.length ? idx : null;
   }, [snapshot, selectedLayerId]);
+  /** Select a layer from the architecture panel (specs skip the input layer). */
+  const onSelectSpec = useCallback((index: number) => {
+    const layer = snapshotRef.current?.layers[index + 1];
+    setSelectedLayerId(layer ? layer.id : null);
+  }, []);
+
+  const inspectorInfo = useMemo(() => {
+    if (!snapshot || !selectedLayerId) return null;
+    const idx = snapshot.layers.findIndex((l) => l.id === selectedLayerId);
+    if (idx < 0) return null;
+    const layer = snapshot.layers[idx]!;
+    const inShape = snapshot.layers[idx - 1]?.shape;
+    const outShape = layer.shape;
+    return {
+      kind: specKindLabel(layer.kind, t),
+      label: formatCnnNodeLabel({ kind: layer.kind, label: () => layer.label }, t),
+      inputShape: inShape ? shapeLabel(inShape) : "—",
+      outputShape: outShape ? shapeLabel(outShape) : "—",
+      params: layer.params,
+    };
+  }, [snapshot, selectedLayerId, t]);
 
   const onSetFilters = useCallback(
     (index: number, filters: number) => {
@@ -395,11 +448,11 @@ export function ConvolutionalNetworkPlayground({
   const featureMaps: FeatureMapSnapshot[] = snapshot?.featureMaps ?? [];
   const convBiases = useMemo(() => {
     const out: Record<string, number[]> = {};
-    for (const m of featureMaps) {
+    for (const m of snapshot?.featureMaps ?? []) {
       if (m.biases && m.biases.length > 0) out[m.layerId] = m.biases;
     }
     return out;
-  }, [featureMaps]);
+  }, [snapshot]);
   const layerKernelSizes = useMemo(
     () => (snapshot ? kernelSizesFromSnapshot(snapshot) : {}),
     [snapshot],
@@ -428,22 +481,6 @@ export function ConvolutionalNetworkPlayground({
   const loss = snapshot.loss;
   const probability = snapshot.probability;
   const pipeline = { mode, layers: snapshot.layers };
-
-  const inspectorInfo = (() => {
-    if (!selectedLayerId) return null;
-    const idx = snapshot.layers.findIndex((l) => l.id === selectedLayerId);
-    if (idx < 0) return null;
-    const layer = snapshot.layers[idx]!;
-    const inShape = snapshot.layers[idx - 1]?.shape;
-    const outShape = layer.shape;
-    return {
-      kind: specKindLabel(layer.kind, t),
-      label: formatCnnNodeLabel({ kind: layer.kind, label: () => layer.label }, t),
-      inputShape: inShape ? shapeLabel(inShape) : "—",
-      outputShape: outShape ? shapeLabel(outShape) : "—",
-      params: layer.params,
-    };
-  })();
 
   return (
     <div className="nn-playground nn-playground--immersive">
@@ -529,7 +566,6 @@ export function ConvolutionalNetworkPlayground({
         <CnnFlowGraph
           pipeline={pipeline}
           selectedNodeId={selectedLayerId}
-          paintGeneration={paintGeneration}
           featureMaps={featureMaps}
           layerKernelSizes={layerKernelSizes}
           onSelectNode={setSelectedLayerId}
@@ -546,10 +582,7 @@ export function ConvolutionalNetworkPlayground({
             <CnnArchitecturePanel
               layers={snapshot.config.layers}
               selectedIndex={selectedSpecIndex}
-              onSelectLayer={(idx) => {
-                const layer = snapshot.layers[idx + 1];
-                setSelectedLayerId(layer ? layer.id : null);
-              }}
+              onSelectLayer={onSelectSpec}
               onSetFilters={onSetFilters}
               onSetKernelSize={onSetKernelSize}
               onSetPoolKind={onSetPoolKind}
@@ -587,13 +620,11 @@ export function ConvolutionalNetworkPlayground({
             </div>
           </aside>
           <aside className="nn-flow-dock nn-flow-dock--right">
-            <NetworkLossChart
-              history={lossHistory}
+            <CnnLossChart
+              store={lossChart}
               title={t.learningCurve}
               trainLabel={t.trainLoss}
               testLabel={t.testLoss}
-              lossTrain={chartLoss.train}
-              lossTest={chartLoss.test}
             />
             <CnnTrainingPanel
               learningRate={snapshot.config.learningRate}

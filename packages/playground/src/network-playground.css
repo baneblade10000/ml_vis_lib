@@ -782,9 +782,23 @@
 }
 
 .nn-btn--primary.playing {
+  position: relative;
   background: var(--nn-crimson);
   border-color: var(--nn-crimson);
   box-shadow: 0 2px 8px rgba(220, 38, 58, 0.35);
+}
+
+/* The pulse is a second glow on a pseudo-element, faded with `opacity` — a
+   compositor-only property. On `box-shadow` the same keyframes repainted the
+   button and re-ran style + commit on every frame of a Play session (about a
+   quarter of the CNN page's main-thread time). */
+.nn-btn--primary.playing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 2px 16px rgba(220, 38, 58, 0.55);
+  pointer-events: none;
   animation: nn-pulse 2s ease-in-out infinite;
 }
 
@@ -813,10 +827,10 @@
 @keyframes nn-pulse {
   0%,
   100% {
-    box-shadow: 0 2px 8px rgba(220, 38, 58, 0.35);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 2px 16px rgba(220, 38, 58, 0.55);
+    opacity: 1;
   }
 }
 
@@ -2593,6 +2607,36 @@
 
 .ag-node--op {
   background: #fff;
+}
+
+/* An input value is a circle, as tall as a node, with its name and number
+   centred inside. The 64px box is the one the adapter declares for an input. */
+.ag-node--input {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  gap: 0.125rem;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.ag-node--input .ag-node-head {
+  justify-content: center;
+}
+
+/* The bottom of a circle is its narrowest part, and the gradient line is the widest. */
+.ag-node--input .ag-node-grad {
+  font-size: 0.625rem;
+  margin: 0 0.1875rem;
+}
+
+/* A name or a number too long for the circle ends in an ellipsis, not outside it. */
+.ag-node--input .ag-node-value,
+.ag-node--input .ag-node-grad {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ag-node--sink {

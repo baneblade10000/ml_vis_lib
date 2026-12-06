@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { memo, useCallback, useContext, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   BaseEdge,
   getBezierPath,
@@ -24,12 +24,10 @@ import {
 import {
   CnnPlayVizRefContext,
   FeatureMapRefContext,
-  PaintGenerationContext,
-  TrainingLiveRefContext,
   useKernelExpand,
   useReceptiveField,
 } from "./featureMapContext";
-import { registerBoundaryPainter } from "./featureMapPaint";
+import { useTilePainter } from "./featureMapPaint";
 import { useCnnMessages } from "./messages";
 import { receptiveFieldCascade, type RfRect } from "./receptiveField";
 import { drawRfOverlay, KernelMini, Signal1DCanvas, activationGray, flatSignalValues } from "./cnnCanvasWidgets";
@@ -37,23 +35,31 @@ import { drawRfOverlay, KernelMini, Signal1DCanvas, activationGray, flatSignalVa
 /** Cap on tiles shown per node (extra channels are dropped to fit). */
 const MAX_TILES = 16;
 
-/** Read the per-node feature-map snapshot from the ref context. */
-function useLayerSnapshot(layerId: string): FeatureMapSnapshot | undefined {
+const EMPTY_MAP: number[][] = [];
+const EMPTY_ROW: number[] = [];
+
+/**
+ * Live reader for one layer's feature-map snapshot. The ref is written on every
+ * worker tick; tiles call the reader at paint time, so they see fresh values
+ * without a re-render.
+ */
+function useLayerReader(layerId: string): () => FeatureMapSnapshot | undefined {
   const ref = useContext(FeatureMapRefContext);
-  return ref?.current?.[layerId];
+  return useCallback(() => ref?.current?.[layerId], [ref, layerId]);
 }
 
 
 /** Render a single 2-D map — each cell is {@link CNN_CELL_PX} (same as kernels). */
 function Map2DCanvas({
-  map,
+  getMap,
   label,
   layerId,
   channel = 0,
   interactive = false,
   showRf = false,
 }: {
-  map: number[][];
+  /** Live map for this channel — read from the feature-map ref at paint time. */
+  getMap: () => number[][];
   label?: string;
   layerId: string;
   channel?: number;
@@ -66,11 +72,16 @@ function Map2DCanvas({
   const heatRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const rf = useReceptiveField();
+  // A dependency, so a pick repaints the overlay right away; a worker tick
+  // repaints through the registry with this latest closure.
+  const selection = rf?.selection;
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current;
     const heat = heatRef.current;
-    if (!canvas || !heat || !map.length) return;
+    if (!canvas || !heat) return;
+    const map = getMap();
+    if (!map.length) return;
     let grid = map;
     let factor = 1;
     if (map.length > 64) {
@@ -82,10 +93,13 @@ function Map2DCanvas({
     const rows = grid.length;
     const cols = grid[0]?.length ?? rows;
     const { w: bw, h: bh } = cnnGridPx(rows, cols);
-    canvas.width = bw;
-    canvas.height = bh;
-    canvas.style.width = `${bw}px`;
-    canvas.style.height = `${bh}px`;
+    // Resizing clears the canvas and dirties style: only when the grid really changed.
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+      canvas.style.width = `${bw}px`;
+      canvas.style.height = `${bh}px`;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -104,7 +118,7 @@ function Map2DCanvas({
         octx.imageSmoothingEnabled = false;
         let rect: RfRect | null = null;
         let kind: "field" | "pixel" = "field";
-        const sel = rf?.selection;
+        const sel = selection;
         const layerRect = showRf ? sel?.byLayer[layerId] : undefined;
         const channelOk =
           layerRect != null &&
@@ -133,18 +147,18 @@ function Map2DCanvas({
         drawRfOverlay(octx, bw, bh, CNN_CELL_PX, rect, kind);
       }
     }
-  }, [map, rf?.selection, showRf, layerId, channel]);
+  }, [getMap, selection, showRf, layerId, channel]);
+  useTilePainter(layerId, paint);
 
-  const paintRef = useRef(paint);
-  paintRef.current = paint;
-  useLayoutEffect(() => paintRef.current(), [paint]);
-
+  // Structure (grid size) only changes with the topology.
+  const map = getMap();
   const rows = map.length || 1;
   const cols = map[0]?.length ?? rows;
   const { w, h } = cnnGridPx(rows, cols);
 
   const cellFromEvent = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
+    const map = getMap();
     if (!canvas || !map.length) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
@@ -225,13 +239,13 @@ function Map2DCanvas({
   );
 }
 
-
-
-
-
-
-/** Grid of feature-map tiles for one layer node. */
-function FeatureGrid({
+/**
+ * Grid of feature-map tiles for one layer node. The tile set is structural —
+ * it only changes with the topology or the kernel expansion — and every tile
+ * reads its pixels late, so a worker tick repaints the grid through the painter
+ * registry without re-rendering it.
+ */
+const FeatureGrid = memo(function FeatureGrid({
   layerId,
   channels,
   mode,
@@ -252,31 +266,23 @@ function FeatureGrid({
   /** Draw cascaded RF overlay on this layer's maps. */
   showRf?: boolean;
 }) {
-  const snapshot = useLayerSnapshot(layerId);
-  const paintGeneration = useContext(PaintGenerationContext);
-  const trainingLiveRef = useContext(TrainingLiveRefContext);
+  const read = useLayerReader(layerId);
   const expand = useKernelExpand();
+
+  // One getter per tile kind and channel: stable for the life of the grid.
+  const live = useMemo(() => {
+    const map2d = (i: number) => () => read()?.maps2d?.[i] ?? EMPTY_MAP;
+    const kernel2d = (i: number) => () => read()?.kernels2d?.[i] ?? EMPTY_MAP;
+    const kernel1d = (i: number) => () => {
+      const kernel = read()?.kernels1d?.[i];
+      return kernel?.length ? [kernel] : EMPTY_MAP;
+    };
+    const signal = (i: number) => () => read()?.signals?.[i] ?? EMPTY_ROW;
+    const bias = (i: number) => () => read()?.biases?.[i];
+    return { map2d, kernel2d, kernel1d, signal, bias };
+  }, [read]);
   const groupRef = useRef<HTMLDivElement>(null);
 
-  // Register a no-op painter keyed by the node so paintAllFeatureMaps() keeps us
-  // in sync during the Play loop (the canvases repaint from the live snapshot).
-  useLayoutEffect(() => {
-    return registerBoundaryPainter(layerId, () => {
-      // Re-render is data-driven via paintGeneration; the registration alone
-      // ensures paintAllFeatureMapsAfterCommit covers this node.
-    });
-  }, [layerId]);
-
-  void trainingLiveRef;
-  void paintGeneration;
-
-  const maps2d = snapshot?.maps2d ?? [];
-  const signals = snapshot?.signals ?? [];
-  const kernels2d = snapshot?.kernels2d ?? [];
-  const kernels1d = snapshot?.kernels1d ?? [];
-  const kernels2dIn = snapshot?.kernels2dIn ?? [];
-  const kernels1dIn = snapshot?.kernels1dIn ?? [];
-  const biases = snapshot?.biases ?? [];
   const showCount = Math.min(channels, MAX_TILES);
   const tiles: ReactNode[] = [];
 
@@ -289,10 +295,9 @@ function FeatureGrid({
 
   if (mode === "2d") {
     for (let i = 0; i < showCount; i++) {
-      const map = maps2d[i] ?? [];
       const mapTile = (
         <Map2DCanvas
-          map={map}
+          getMap={live.map2d(i)}
           label={`filter ${i + 1}`}
           layerId={layerId}
           channel={i}
@@ -302,23 +307,23 @@ function FeatureGrid({
       );
       const side = side2d?.[i];
       const sideTile = side?.length ? (
-        <KernelMini map={side} label={`→ in ${i + 1}`} />
+        <KernelMini layerId={layerId} getMap={() => side} label={`→ in ${i + 1}`} />
       ) : null;
 
       if (showKernels) {
-        const kernel = kernels2d[i] ?? [];
         tiles.push(
           <div key={i} className="cnn-channel-pair" title={`kernel → channel ${i + 1}`}>
             <KernelMini
-              map={kernel}
+              layerId={layerId}
+              getMap={live.kernel2d(i)}
+              getBias={live.bias(i)}
               label={`kernel ${i + 1}`}
-              bias={biases[i]}
               selected={selectedFilter === i}
               interactive
               onSelect={() => {
                 expand?.selectLayer(layerId);
                 if (!expand) return;
-                const perIn = kernels2dIn[i];
+                const perIn = read()?.kernels2dIn?.[i];
                 if ((perIn?.length ?? 0) <= 1) return;
                 const prevLayerId = expand.prevLayerId(layerId);
                 if (!prevLayerId) return;
@@ -347,27 +352,26 @@ function FeatureGrid({
     }
   } else {
     for (let i = 0; i < showCount; i++) {
-      const values = signals[i] ?? [];
-      const signalTile = <Signal1DCanvas values={values} />;
+      const signalTile = <Signal1DCanvas layerId={layerId} getValues={live.signal(i)} />;
       const sideRow = side1d?.[i];
       const sideTile = sideRow?.length ? (
-        <KernelMini map={[sideRow]} label={`→ in ${i + 1}`} />
+        <KernelMini layerId={layerId} getMap={() => [sideRow]} label={`→ in ${i + 1}`} />
       ) : null;
 
       if (showKernels) {
-        const kernel = kernels1d[i] ?? [];
         tiles.push(
           <div key={i} className="cnn-channel-pair cnn-channel-pair--1d" title={`kernel → channel ${i + 1}`}>
             <KernelMini
-              map={kernel.length ? [kernel] : []}
+              layerId={layerId}
+              getMap={live.kernel1d(i)}
+              getBias={live.bias(i)}
               label={`kernel ${i + 1}`}
-              bias={biases[i]}
               selected={selectedFilter === i}
               interactive
               onSelect={() => {
                 expand?.selectLayer(layerId);
                 if (!expand) return;
-                const perIn = kernels1dIn[i];
+                const perIn = read()?.kernels1dIn?.[i];
                 if ((perIn?.length ?? 0) <= 1) return;
                 const prevLayerId = expand.prevLayerId(layerId);
                 if (!prevLayerId) return;
@@ -414,7 +418,7 @@ function FeatureGrid({
       {channels > MAX_TILES && <span className="cnn-feature-more">+{channels - MAX_TILES}</span>}
     </div>
   );
-}
+});
 
 function BaseCnnNode({
   data,
@@ -487,36 +491,52 @@ export function CnnPoolNode({ data }: NodeProps<Node<CnnNodeData>>) {
 
 /** Flatten column: grayscale unit squares + per-unit source handles for dense edges. */
 function FlattenVector({ layerId, length }: { layerId: string; length?: number }) {
-  const snapshot = useLayerSnapshot(layerId);
-  const paintGeneration = useContext(PaintGenerationContext);
-  void paintGeneration;
-  const raw = flatSignalValues(snapshot?.signals, length);
-  const n = raw.length || length || 32;
-  const values = raw.length ? raw : new Array(n).fill(0);
-  const stack = unitStackSize(values.length, 1);
-  const shown = downsample1D(values, stack.visCount);
-  const fills = activationGray(shown);
+  const read = useLayerReader(layerId);
+  // Structure (unit count) is fixed by the topology; only the gray levels are live.
+  const n = flatSignalValues(read()?.signals, length).length || length || 32;
+  const stack = unitStackSize(n, 1);
+
+  const fillsFor = useCallback(() => {
+    const raw = flatSignalValues(read()?.signals, length);
+    const values = raw.length ? raw : new Array(n).fill(0);
+    return activationGray(downsample1D(values, stack.visCount));
+  }, [read, length, n, stack.visCount]);
+  const sqRefs = useRef<Array<HTMLSpanElement | null>>([]);
+
+  const paint = useCallback(() => {
+    const fills = fillsFor();
+    const squares = sqRefs.current;
+    for (let i = 0; i < fills.length && i < squares.length; i++) {
+      squares[i]!.style.background = fills[i]!;
+    }
+  }, [fillsFor]);
+  useTilePainter(layerId, paint);
+
+  const fills = fillsFor();
   const { d, gap, width, height } = stack;
 
   return (
     <div
       className="cnn-unit-stack cnn-unit-stack--flatten"
       style={{ width, height }}
-      title={`${values.length} units`}
+      title={`${n} units`}
     >
-      {shown.map((_, i) => (
+      {fills.map((fill, i) => (
         <div
           key={i}
           className="cnn-unit-row"
           style={{
             width: d,
             height: d,
-            marginBottom: i < shown.length - 1 ? gap : 0,
+            marginBottom: i < fills.length - 1 ? gap : 0,
           }}
         >
           <span
+            ref={(el) => {
+              sqRefs.current[i] = el;
+            }}
             className="cnn-unit-sq"
-            style={{ width: d, height: d, background: fills[i] }}
+            style={{ width: d, height: d, background: fill }}
           />
           <Handle type="source" position={Position.Right} id={`s-${i}`} className="cnn-handle" />
         </div>
@@ -543,27 +563,54 @@ export function CnnFlattenNode({ data }: NodeProps<Node<CnnNodeData>>) {
  * edges into/out of these units rather than a weight-circle matrix.
  */
 function DenseNeuronColumn({ layerId, units }: { layerId: string; units: number }) {
-  const snapshot = useLayerSnapshot(layerId);
-  const paintGeneration = useContext(PaintGenerationContext);
-  void paintGeneration;
+  const read = useLayerReader(layerId);
   const t = useCnnMessages();
 
-  const acts = snapshot?.signals?.[0] ?? [];
-  const biases = snapshot?.biases ?? [];
-  const n = Math.max(1, acts.length || units);
+  // Structure (neuron count, bias chips or not) is fixed by the topology;
+  // activations and biases are live and written straight to the DOM.
+  const initial = read();
+  const initialActs = initial?.signals?.[0] ?? [];
+  const n = Math.max(1, initialActs.length || units);
   const stack = unitStackSize(n, 1);
-  const shownActs = acts.length
-    ? downsample1D(acts, stack.visCount)
-    : new Array(stack.visCount).fill(0);
-  const shownBias = biases.length
-    ? downsample1D(biases, stack.visCount)
-    : new Array(stack.visCount).fill(0);
-  const { d, gap } = stack;
+  const view = useCallback(() => {
+    const snapshot = read();
+    const acts = snapshot?.signals?.[0] ?? [];
+    const biases = snapshot?.biases ?? [];
+    const shownActs = acts.length
+      ? downsample1D(acts, stack.visCount)
+      : new Array(stack.visCount).fill(0);
+    const shownBias = biases.length
+      ? downsample1D(biases, stack.visCount)
+      : new Array(stack.visCount).fill(0);
+    return { shownActs, shownBias, hasBias: biases.length > 0 };
+  }, [read, stack.visCount]);
+  const neuronRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const chipRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
-  if (!snapshot?.matrix?.length && !acts.length) {
+  const paint = useCallback(() => {
+    const { shownActs, shownBias, hasBias } = view();
+    const neurons = neuronRefs.current;
+    const chips = chipRefs.current;
+    for (let i = 0; i < shownActs.length && i < neurons.length; i++) {
+      const bias = shownBias[i] ?? 0;
+      const neuron = neurons[i]!;
+      neuron.style.background = weightColor(weightValueNormalized(shownActs[i]!));
+      neuron.title = `unit ${i + 1}${hasBias ? ` · bias ${bias.toFixed(3)}` : ""}`;
+      const chip = chips[i];
+      if (chip && hasBias) {
+        chip.style.background = weightColor(weightValueNormalized(bias));
+        chip.dataset.sign = bias >= 0 ? "pos" : "neg";
+      }
+    }
+  }, [view]);
+
+  useTilePainter(layerId, paint);
+
+  const { shownActs, shownBias, hasBias } = view();
+  if (!initial?.matrix?.length && !initialActs.length) {
     return <div className="cnn-feature-empty" title={t.denseWeightsEmpty} />;
   }
-
+  const { d, gap } = stack;
   const cell = Math.max(d, 28);
   const stackH = shownActs.length * cell + gap * Math.max(0, shownActs.length - 1);
 
@@ -575,7 +622,6 @@ function DenseNeuronColumn({ layerId, units }: { layerId: string; units: number 
     >
       {shownActs.map((a, i) => {
         const bias = shownBias[i] ?? 0;
-        const fill = weightColor(weightValueNormalized(a));
         return (
           <div
             key={i}
@@ -588,12 +634,18 @@ function DenseNeuronColumn({ layerId, units }: { layerId: string; units: number 
           >
             <Handle type="target" position={Position.Left} id={`t-${i}`} className="cnn-handle" />
             <span
+              ref={(el) => {
+                neuronRefs.current[i] = el;
+              }}
               className="cnn-unit-neuron"
-              style={{ width: cell, height: cell, background: fill }}
-              title={`unit ${i + 1}${biases.length ? ` · bias ${bias.toFixed(3)}` : ""}`}
+              style={{ width: cell, height: cell, background: weightColor(weightValueNormalized(a)) }}
+              title={`unit ${i + 1}${hasBias ? ` · bias ${bias.toFixed(3)}` : ""}`}
             >
-              {biases.length > 0 && (
+              {hasBias && (
                 <span
+                  ref={(el) => {
+                    chipRefs.current[i] = el;
+                  }}
                   className="cnn-filter-bias"
                   data-sign={bias >= 0 ? "pos" : "neg"}
                   aria-hidden
@@ -619,15 +671,14 @@ export function CnnDenseNode({ data }: NodeProps<Node<CnnNodeData>>) {
 
 export function CnnReadoutNode({ id, data }: NodeProps<Node<CnnNodeData>>) {
   const t = useCnnMessages();
-  const paintGeneration = useContext(PaintGenerationContext);
   const playVizRef = useContext(CnnPlayVizRefContext);
   const p1FillRef = useRef<HTMLDivElement>(null);
   const p0FillRef = useRef<HTMLDivElement>(null);
   const p1ValRef = useRef<HTMLSpanElement>(null);
   const p0ValRef = useRef<HTMLSpanElement>(null);
 
-  // Height is set only via DOM — never put it in React `style`, or every
-  // paintGeneration re-render resets bars to the JSX default (visible flip).
+  // Height is set only via DOM — never put it in React `style`, or a re-render
+  // resets bars to the JSX default (visible flip).
   const paintProbs = useCallback(() => {
     const live = playVizRef?.current?.probability;
     const p1 = Math.min(1, Math.max(0, live ?? data.probability ?? 0.5));
@@ -638,9 +689,7 @@ export function CnnReadoutNode({ id, data }: NodeProps<Node<CnnNodeData>>) {
     if (p0ValRef.current) p0ValRef.current.textContent = p0.toFixed(2);
   }, [data.probability, playVizRef]);
 
-  useLayoutEffect(() => {
-    paintProbs();
-  }, [paintProbs, paintGeneration]);
+  useTilePainter(data.layerId, paintProbs);
 
   return (
     <BaseCnnNode data={data} className="cnn-node--readout" hideSource>
@@ -681,13 +730,16 @@ export function CnnReadoutNode({ id, data }: NodeProps<Node<CnnNodeData>>) {
   );
 }
 
+// Memoized, and the graph reuses a node's object until something in it really
+// changes (`useStableNodes` in CnnFlowGraph): a worker tick never re-renders a
+// node, only the painters inside it run.
 export const cnnNodeTypes = {
-  cnnInput: CnnInputNode,
-  cnnConv: CnnConvNode,
-  cnnPool: CnnPoolNode,
-  cnnFlatten: CnnFlattenNode,
-  cnnDense: CnnDenseNode,
-  cnnReadout: CnnReadoutNode,
+  cnnInput: memo(CnnInputNode),
+  cnnConv: memo(CnnConvNode),
+  cnnPool: memo(CnnPoolNode),
+  cnnFlatten: memo(CnnFlattenNode),
+  cnnDense: memo(CnnDenseNode),
+  cnnReadout: memo(CnnReadoutNode),
 };
 
 export const CnnWeightEdge = function CnnWeightEdge({

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { renderValueMatrix } from "@ml-vis/core/charts";
 import { weightColor, weightValueNormalized } from "@ml-vis/core/network";
 import { cnnGridPx } from "./cnnAdapter";
@@ -24,7 +24,7 @@ function normalizeWeightMap(map: number[][]): number[][] {
   return map.map((row) => row.map((w) => weightValueNormalized(w)));
 }
 
-function KernelThumb({
+const KernelThumb = memo(function KernelThumb({
   map,
   bias,
 }: {
@@ -74,7 +74,7 @@ function KernelThumb({
       </div>
     </div>
   );
-}
+});
 
 function KernelGrid2D({ maps, biases }: { maps: number[][][]; biases?: number[] }) {
   return (
@@ -87,17 +87,29 @@ function KernelGrid2D({ maps, biases }: { maps: number[][][]; biases?: number[] 
 }
 
 function KernelGrid1D({ vectors, biases }: { vectors: number[][]; biases?: number[] }) {
+  // Stable row wrappers: a bias-only change must not re-paint every kernel.
+  const rows = useMemo(() => vectors.map((v) => [v]), [vectors]);
   return (
     <div className="cnn-kernel-grid cnn-kernel-grid--1d">
-      {vectors.map((v, i) => (
-        <KernelThumb key={i} map={[v]} bias={biases?.[i]} />
+      {rows.map((row, i) => (
+        <KernelThumb key={i} map={row} bias={biases?.[i]} />
       ))}
     </div>
   );
 }
 
-/** Inspector for the selected layer: shapes, param count, and conv kernels. */
-export function CnnInspector({ selectedLayerId, kernels, biases, info }: CnnInspectorProps) {
+/**
+ * Inspector for the selected layer: shapes, param count, and conv kernels.
+ * Memoized: `kernels` keeps its reference between the worker's kernel refreshes
+ * and `info` is derived with useMemo, so a live-bias tick re-renders the text
+ * only — the kernel canvases are not re-painted.
+ */
+export const CnnInspector = memo(function CnnInspector({
+  selectedLayerId,
+  kernels,
+  biases,
+  info,
+}: CnnInspectorProps) {
   const t = useCnnMessages();
 
   if (!selectedLayerId || !info) {
@@ -170,4 +182,4 @@ export function CnnInspector({ selectedLayerId, kernels, biases, info }: CnnInsp
       )}
     </div>
   );
-}
+});

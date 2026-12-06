@@ -7,7 +7,22 @@ export interface TokenStripProps {
   expected?: number[];
 }
 
+/**
+ * Labels of `tokens` as the sentence is written: its first word opens with a
+ * capital letter. The engine keeps every word lower-case — case is the view's.
+ */
+export function sentenceLabels(tokens: number[], labels: string[]): string[] {
+  let opened = false;
+  return tokens.map((tok) => {
+    const label = labels[tok] ?? "?";
+    if (opened || tok >= labels.length - 2) return label;
+    opened = true;
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  });
+}
+
 export function TokenStrip({ tokens, labels, tone = "input", expected }: TokenStripProps) {
+  const texts = sentenceLabels(tokens, labels);
   return (
     <div className={`tf-tokens tf-tokens--${tone}`}>
       {tokens.map((tok, i) => {
@@ -20,7 +35,7 @@ export function TokenStrip({ tokens, labels, tone = "input", expected }: TokenSt
               correct === true ? " tf-token--ok" : correct === false ? " tf-token--bad" : ""
             }`}
           >
-            {labels[tok] ?? "?"}
+            {texts[i]}
             {correct === true && <i className="tf-token__mark" aria-hidden>✓</i>}
             {correct === false && <i className="tf-token__mark" aria-hidden>✗</i>}
           </span>

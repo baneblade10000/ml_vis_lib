@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { CNN_REGULARIZATION_RATES, CNN_REGULARIZATIONS, PLAYGROUND_OPTIMIZERS, type CnnActivationId, type CnnRegularizationId, type PlaygroundOptimizerId } from "@ml-vis/core/cnn";
 import { useCnnMessages } from "./messages";
 
@@ -17,8 +18,11 @@ export interface CnnTrainingPanelProps {
   onRegularizationRateChange: (rate: number) => void;
 }
 
-/** Training hyperparams — data sliders live with the dataset (MLP parity). */
-export function CnnTrainingPanel({
+/**
+ * Training hyperparams — data sliders live with the dataset (MLP parity).
+ * Memoized: props are config primitives and stable callbacks (see CnnDataPanel).
+ */
+export const CnnTrainingPanel = memo(function CnnTrainingPanel({
   learningRate,
   optimizer,
   activation,
@@ -110,4 +114,4 @@ export function CnnTrainingPanel({
       </div>
     </div>
   );
-}
+});

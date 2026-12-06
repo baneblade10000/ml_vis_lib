@@ -4,7 +4,7 @@
  * Single in-process engine: sharding tiny 16×16 nets is pure IPC tax.
  */
 import { DEFAULT_CNN_CONFIG, SIGNAL_LENGTH, imageSizeForDataset, makeImageDataset, makeSignalDataset, type CnnConfig, type CnnDatasetId2D, type CnnTrainSnapshot, type ImageExample, type SignalExample } from "@ml-vis/core/cnn";
-import { type FromTrainWorker, type ToTrainWorker } from "@ml-vis/core/workers";
+import { type CnnTrainWireSnapshot, type FromTrainWorker, type ToTrainWorker } from "@ml-vis/core/workers";
 import init, { WasmCnnEngine } from "./pkg/cnn.js";
 import wasmUrl from "./pkg/cnn_bg.wasm?url";
 
@@ -23,6 +23,15 @@ let cachedBiases: Record<string, number[]> = {};
 let cachedProbability = 0.5;
 let play: ReturnType<typeof createPlayLoop> | null = null;
 let wasmReady: Promise<void> | null = null;
+/** Loss-curve view as last sent (snapshot or tail) — tails diff against it. */
+let lastLossView: CnnTrainSnapshot["lossHistory"] = [];
+
+/**
+ * Cap on loss-curve points sent per tick (same as the network page). Past it the
+ * engine averages consecutive epochs into equal-width buckets, so a tick costs
+ * the same after an hour of Play as after a second.
+ */
+const LOSS_HISTORY_MAX_POINTS = 1200;
 
 function post(msg: FromTrainWorker): void {
   self.postMessage(msg);
@@ -117,13 +126,17 @@ function wasmPlain<T>(value: unknown): T {
   return value as T;
 }
 
-function buildSnapshot(mode: "full" | "play-maps" | "play-maps-k"): CnnTrainSnapshot {
+function buildSnapshot(mode: "full" | "play-maps" | "play-maps-k"): CnnTrainWireSnapshot {
   const e = engine!;
   const cfg = config!;
-  if (mode === "full") e.refreshMetrics();
+  const full = mode === "full";
+  if (full) e.refreshMetrics();
   const stats = wasmPlain<CnnTrainSnapshot["stats"]>(e.stats());
-  cachedLossHistory = wasmPlain<CnnTrainSnapshot["lossHistory"]>(e.lossHistory());
-  if (mode === "full" || !cachedLayers) {
+  cachedLossHistory = wasmPlain<CnnTrainSnapshot["lossHistory"]>(
+    e.lossHistoryView(LOSS_HISTORY_MAX_POINTS),
+  );
+  lastLossView = cachedLossHistory;
+  if (full || !cachedLayers) {
     cachedLayers = wasmPlain<CnnTrainSnapshot["layers"]>(e.metas());
   }
   const layers = cachedLayers;
@@ -147,13 +160,12 @@ function buildSnapshot(mode: "full" | "play-maps" | "play-maps-k"): CnnTrainSnap
       }
     }
   }
-  if (mode === "full" || cachedGalleryPredictions.length === 0) {
+  if (full || cachedGalleryPredictions.length === 0) {
     cachedGalleryPredictions = wasmPlain<number[]>(e.predictGallery(48)).slice(
       0,
       Math.min(48, galleryExamples.length),
     );
   }
-  const gallerySlice = galleryExamples.slice(0, 48);
   if (wantKernels) {
     const kernels: CnnTrainSnapshot["kernels"] = {};
     const kin2: Record<string, number[][][][]> = {};
@@ -175,14 +187,20 @@ function buildSnapshot(mode: "full" | "play-maps" | "play-maps-k"): CnnTrainSnap
   cachedProbability = e.probability();
   return {
     kind: "cnn",
-    config: cfg,
+    // What did not change is left out and carried over by CnnTrainClient: the
+    // gallery alone is ~165 KB of nested pixels, re-cloned on every tick before.
+    ...(full
+      ? {
+          config: cfg,
+          layers,
+          galleryExamples: galleryExamples.slice(0, 48),
+          galleryPredictions: cachedGalleryPredictions,
+        }
+      : {}),
+    ...(wantKernels ? { kernels: cachedKernels } : {}),
     stats,
     lossHistory: cachedLossHistory,
-    layers,
     featureMaps,
-    kernels: cachedKernels,
-    galleryExamples: gallerySlice,
-    galleryPredictions: cachedGalleryPredictions,
     inspectedExampleIndex: e.inspected(),
     loss: stats.lossTest,
     probability: cachedProbability,
@@ -193,6 +211,7 @@ function invalidateGalleryCache(): void {
   cachedGalleryPredictions = [];
   cachedLayers = null;
   cachedLossHistory = [];
+  lastLossView = [];
   cachedKernels = {};
   cachedKernels2dIn = {};
   cachedKernels1dIn = {};
@@ -227,6 +246,10 @@ function convCost(cfg: CnnConfig): number {
 function createPlayLoop(options: {
   trainOneEpoch: () => void;
   onPaint: (withAccuracy: boolean) => void;
+  /** Frames that trained but did not paint — the chart still wants the tail. */
+  onLossTail?: () => void;
+  /** Runs once per frame ahead of the epoch batch (test-loss refresh hook). */
+  beforeSteps?: () => void;
   maxEpochsPerFrame?: number;
   paintHz?: number;
   accuracyEvery?: number;
@@ -255,6 +278,7 @@ function createPlayLoop(options: {
     epochBank = Math.min(epochBank + dt * epochsPerSec, budget);
     const steps = Math.floor(epochBank);
     if (steps > 0) {
+      options.beforeSteps?.();
       epochBank -= steps;
       const t0 = performance.now();
       for (let i = 0; i < steps; i++) {
@@ -265,11 +289,15 @@ function createPlayLoop(options: {
       emaEpochMs = emaEpochMs * 0.85 + ((performance.now() - t0) / steps) * 0.15;
     }
     // Paint on its own clock — never wait for a "heavy" slot.
+    let painted = false;
     if (performance.now() - lastPaint >= paintIntervalMs) {
       paintGen++;
       options.onPaint(paintGen % accuracyEvery === 0);
       lastPaint = performance.now();
+      painted = true;
     }
+    // A paint's snapshot already carries the fresh curve; only fill the gap.
+    if (!painted && steps > 0) options.onLossTail?.();
     raf = self.requestAnimationFrame(frame);
   };
 
@@ -299,8 +327,20 @@ function createPlayLoop(options: {
 function ensurePlay() {
   if (!play) {
     const fat = config ? convCost(config) > 4000 : false;
+    // Test loss costs a forward pass over the test set. Refresh it per play
+    // frame, but cap the cost at ~10% of worker time (EMA of the last eval) —
+    // and at 30 Hz, past which the curve stops looking smoother anyway.
+    let emaTestEvalMs = 1;
+    let lastTestEval = 0;
     play = createPlayLoop({
       trainOneEpoch: () => trainEpochFast(),
+      beforeSteps: () => {
+        const now = performance.now();
+        if (now - lastTestEval < Math.max(33, emaTestEvalMs * 10)) return;
+        engine!.refreshLossTest();
+        emaTestEvalMs = emaTestEvalMs * 0.8 + (performance.now() - now) * 0.2;
+        lastTestEval = now;
+      },
       onPaint: (withAccuracy) => {
         if (withAccuracy) engine!.refreshAccuracy();
         post({
@@ -308,6 +348,33 @@ function ensurePlay() {
           // Periodically refresh kernels too; every frame still gets live maps.
           snapshot: buildSnapshot(withAccuracy ? "play-maps-k" : "play-maps"),
         });
+      },
+      onLossTail: () => {
+        const e = engine!;
+        const view = wasmPlain<CnnTrainSnapshot["lossHistory"]>(
+          e.lossHistoryView(LOSS_HISTORY_MAX_POINTS),
+        );
+        // Buckets are stable between bucket-width changes, so only the tail
+        // differs; a width change shifts every epoch and diffs as `from: 0`.
+        const shared = Math.min(lastLossView.length, view.length);
+        let from = 0;
+        while (
+          from < shared &&
+          lastLossView[from]!.epoch === view[from]!.epoch &&
+          lastLossView[from]!.train === view[from]!.train &&
+          lastLossView[from]!.test === view[from]!.test
+        ) {
+          from++;
+        }
+        if (from < view.length) {
+          post({
+            type: "loss-tail",
+            from,
+            points: view.slice(from),
+            stats: wasmPlain<CnnTrainSnapshot["stats"]>(e.stats()),
+          });
+        }
+        lastLossView = view;
       },
       maxEpochsPerFrame: fat ? 6 : 24,
       paintHz: fat ? 10 : 14,

@@ -22,6 +22,11 @@ export class WasmCnnEngine {
     inspected(): number;
     loadParams(params: Float32Array): void;
     lossHistory(): any;
+    /**
+     * Bounded transport view of the loss curve — one call per play tick must
+     * not cost O(total epochs). See `PlaygroundEngine::loss_history_view`.
+     */
+    lossHistoryView(max_points: number): any;
     metas(): any;
     nTrain(): number;
     /**
@@ -34,6 +39,7 @@ export class WasmCnnEngine {
     pushLossHistory(): void;
     rebuildModel(): void;
     refreshAccuracy(): void;
+    refreshLossTest(): void;
     refreshMetrics(): void;
     setData1d(signals: Float32Array, labels: Int32Array, n: number, train_n: number): void;
     setData2d(images: Float32Array, labels: Int32Array, n: number, train_n: number): void;
@@ -70,6 +76,7 @@ export interface InitOutput {
     readonly wasmcnnengine_inspected: (a: number) => number;
     readonly wasmcnnengine_loadParams: (a: number, b: number, c: number) => void;
     readonly wasmcnnengine_lossHistory: (a: number) => [number, number, number];
+    readonly wasmcnnengine_lossHistoryView: (a: number, b: number) => [number, number, number];
     readonly wasmcnnengine_metas: (a: number) => [number, number, number];
     readonly wasmcnnengine_nTrain: (a: number) => number;
     readonly wasmcnnengine_new: (a: number, b: number) => [number, number, number];
@@ -79,6 +86,7 @@ export interface InitOutput {
     readonly wasmcnnengine_pushLossHistory: (a: number) => void;
     readonly wasmcnnengine_rebuildModel: (a: number) => void;
     readonly wasmcnnengine_refreshAccuracy: (a: number) => void;
+    readonly wasmcnnengine_refreshLossTest: (a: number) => void;
     readonly wasmcnnengine_refreshMetrics: (a: number) => void;
     readonly wasmcnnengine_setData1d: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly wasmcnnengine_setData2d: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -87,8 +95,8 @@ export interface InitOutput {
     readonly wasmcnnengine_trainEpoch: (a: number) => void;
     readonly wasmcnnengine_trainEpochRecord: (a: number) => [number, number, number];
     readonly wasmcnnengine_zeroAllGrads: (a: number) => void;
-    readonly wasm_bindgen_af390c650355dc71___convert__closures_____invoke___wasm_bindgen_af390c650355dc71___JsValue__core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_af390c650355dc71___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_af390c650355dc71___convert__closures_____invoke___js_sys_5151b4f7262fa7a5___Function_fn_wasm_bindgen_af390c650355dc71___JsValue_____wasm_bindgen_af390c650355dc71___sys__Undefined___js_sys_5151b4f7262fa7a5___Function_fn_wasm_bindgen_af390c650355dc71___JsValue_____wasm_bindgen_af390c650355dc71___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_f4667db2b7e7072b___convert__closures_____invoke___wasm_bindgen_f4667db2b7e7072b___JsValue__core_f0fd674eaa06beef___result__Result_____wasm_bindgen_f4667db2b7e7072b___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_f4667db2b7e7072b___convert__closures_____invoke___js_sys_724de2a04359c400___Function_fn_wasm_bindgen_f4667db2b7e7072b___JsValue_____wasm_bindgen_f4667db2b7e7072b___sys__Undefined___js_sys_724de2a04359c400___Function_fn_wasm_bindgen_f4667db2b7e7072b___JsValue_____wasm_bindgen_f4667db2b7e7072b___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { useCnnMessages } from "./messages";
 
 export interface CnnDataPanelProps {
@@ -11,8 +11,12 @@ export interface CnnDataPanelProps {
   onRegenerateData: () => void;
 }
 
-/** Data-generation controls — lives next to the dataset picker (MLP parity). */
-export function CnnDataPanel({
+/**
+ * Data-generation controls — lives next to the dataset picker (MLP parity).
+ * Memoized: every prop is a config primitive or a stable callback, so worker
+ * ticks that only move live values leave the panel alone.
+ */
+export const CnnDataPanel = memo(function CnnDataPanel({
   batchSize,
   noise,
   percTrainData,
@@ -80,4 +84,4 @@ export function CnnDataPanel({
       </button>
     </div>
   );
-}
+});

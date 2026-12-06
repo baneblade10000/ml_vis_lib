@@ -1,7 +1,10 @@
 export type {
+  CnnCarriedFields,
   CnnLayerView,
   CnnTrainSnapshot,
+  CnnTrainWireSnapshot,
   FromTrainWorker,
+  LossTail,
   MlpTrainSnapshot,
   NetworkTrainSnapshot,
   ToTrainWorker,
@@ -9,7 +12,12 @@ export type {
   TrainSnapshot,
 } from "./protocol";
 export { TrainWorkerClient, canUseTrainWorkers } from "./TrainWorkerClient";
-export type { TrainWorkerClientOptions, TrainWorkerErrorHandler, TrainWorkerTickHandler } from "./TrainWorkerClient";
+export type {
+  TrainWorkerClientOptions,
+  TrainWorkerErrorHandler,
+  TrainWorkerLossTailHandler,
+  TrainWorkerTickHandler,
+} from "./TrainWorkerClient";
 export { CnnTrainClient } from "./CnnTrainClient";
 export type { CnnCommandArgs, CnnTrainClientOptions } from "./CnnTrainClient";
 export { NetworkTrainClient } from "./NetworkTrainClient";

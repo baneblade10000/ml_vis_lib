@@ -110,6 +110,8 @@ export function autogradToFlow(
     const fed = new Set(graph.inputEdges(node.id).map((edge) => edge.slot));
     const inputPorts = Array.from({ length: graph.inputPortCount(node.id) }, (_, port) => fed.has(port));
     const height = autogradNodeHeight(inputPorts.length);
+    // An input is a circle: as wide as a node is tall.
+    const width = node.op === "input" ? height : AUTOGRAD_NODE_WIDTH;
     // A handle's box as React Flow measures it in the DOM, so that declaring it here gives the same bounds.
     const box = (x: number, y: number) => ({
       x: x - PORT_SIZE / 2,
@@ -124,13 +126,13 @@ export function autogradToFlow(
       ...box(0, autogradPortOffset(inputPorts.length, port) * height),
     }));
     if (type !== "sink") {
-      handles.push({ type: "source", position: Position.Right, ...box(AUTOGRAD_NODE_WIDTH, height / 2) });
+      handles.push({ type: "source", position: Position.Right, ...box(width, height / 2) });
     }
     nodes.push({
       id: node.id,
       type,
       position: pos,
-      width: AUTOGRAD_NODE_WIDTH,
+      width,
       height,
       // Declared, not left to be measured: an edge and the port it feeds appear in the same frame.
       handles,

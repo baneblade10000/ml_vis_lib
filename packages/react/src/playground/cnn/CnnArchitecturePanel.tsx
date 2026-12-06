@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { LayerSpec } from "@ml-vis/core/cnn";
 import { useCnnMessages, type CnnMessages } from "./messages";
 
@@ -110,8 +110,12 @@ function MiniStepper({
   );
 }
 
-/** Compact layer editor: label left, named params with steppers right. */
-export function CnnArchitecturePanel({
+/**
+ * Compact layer editor: label left, named params with steppers right.
+ * Memoized: `layers` only changes on a full snapshot, the rest are primitives
+ * and stable callbacks (see CnnDataPanel).
+ */
+export const CnnArchitecturePanel = memo(function CnnArchitecturePanel({
   layers,
   selectedIndex,
   onSelectLayer,
@@ -202,4 +206,4 @@ export function CnnArchitecturePanel({
       </div>
     </div>
   );
-}
+});

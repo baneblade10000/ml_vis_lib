@@ -28,7 +28,7 @@ export interface TransformerConfigDto {
 
 /** Mirrors `TransformerConfig::default()` in Rust. */
 export const DEFAULT_TRANSFORMER_CONFIG: TransformerConfigDto = {
-  alphabetSize: 40,
+  alphabetSize: 42,
   dModel: 32,
   heads: 4,
   encLayers: 2,
@@ -70,6 +70,6 @@ export interface TransformerSnapshot {
   attention: AttentionDto;
   lossHistory: LossPoint[];
   alphabetSize: number;
-  /** Display label per token id (Russian words, English words, `<s>`, `</s>`). */
+  /** Display label per token id (Russian words, English words, `the`, `.`, `<s>`, `</s>`). */
   labels: string[];
 }

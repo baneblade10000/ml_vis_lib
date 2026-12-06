@@ -52,7 +52,9 @@ export type {
 // Re-exported here so CNN consumers depend on a single subpath.
 export { CnnTrainClient, canUseTrainWorkers } from "../workers";
 export type {
+  CnnCarriedFields,
   CnnTrainSnapshot,
+  CnnTrainWireSnapshot,
   CnnCommandArgs,
   CnnTrainClientOptions,
   CnnLayerView,

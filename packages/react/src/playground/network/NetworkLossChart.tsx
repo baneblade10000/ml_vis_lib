@@ -11,6 +11,37 @@ const DOMAIN_EXPAND = 0.4;
 const DOMAIN_SHRINK = 0.05;
 const DOMAIN_EPS = 1e-4;
 
+/** Points kept per device-pixel column: its min and its max. */
+const POINTS_PER_PX = 2;
+
+/**
+ * Reduce a series to the min and max of each pixel column, in x order. Past
+ * ~2 points per pixel a stroke only thickens, so the curve keeps its shape and
+ * its spikes while the paint stops growing with the history.
+ */
+function decimatePerColumn(values: number[], columns: number): number[] {
+  const n = values.length;
+  if (columns <= 0 || n <= columns * POINTS_PER_PX) return values;
+  const out: number[] = [];
+  for (let col = 0; col < columns; col++) {
+    const from = Math.floor((col * n) / columns);
+    const to = Math.max(from + 1, Math.floor(((col + 1) * n) / columns));
+    let min = from;
+    let max = from;
+    for (let i = from + 1; i < to; i++) {
+      if (values[i]! < values[min]!) min = i;
+      if (values[i]! > values[max]!) max = i;
+    }
+    if (min < max) out.push(values[min]!, values[max]!);
+    else if (max < min) out.push(values[max]!, values[min]!);
+    else out.push(values[min]!);
+  }
+  return out;
+}
+
+/** Decimated series for one history at one canvas width. */
+type CurveData = { history: LossHistoryPoint[]; width: number; train: number[]; test: number[] };
+
 export interface NetworkLossChartProps {
   history: LossHistoryPoint[];
   title: string;
@@ -48,6 +79,8 @@ export function NetworkLossChart({
   const rafRef = useRef(0);
   const testValRef = useRef<HTMLSpanElement>(null);
   const trainValRef = useRef<HTMLSpanElement>(null);
+  /** Decimation is per history and width; easing frames reuse it. */
+  const curveRef = useRef<CurveData | null>(null);
 
   historyRef.current = history;
 
@@ -82,9 +115,22 @@ export function NetworkLossChart({
       const hist = historyRef.current;
       if (hist.length < 1) return;
 
-      const series = hist.length === 1 ? [hist[0]!, hist[0]!] : hist;
-      const train = series.map((p) => p.train);
-      const test = series.map((p) => p.test);
+      let curve = curveRef.current;
+      if (!curve || curve.history !== hist || curve.width !== w) {
+        // A lone point is drawn as a flat line, so it needs a twin.
+        const series = hist.length === 1 ? [hist[0]!, hist[0]!] : hist;
+        const train = decimatePerColumn(
+          series.map((p) => p.train),
+          w,
+        );
+        const test = decimatePerColumn(
+          series.map((p) => p.test),
+          w,
+        );
+        curve = { history: hist, width: w, train, test };
+        curveRef.current = curve;
+      }
+      const { train, test } = curve;
       const [y0, y1] = inferYDomain([...train, ...test], 0.12);
       const target: [number, number] = [Math.max(0, y0), Math.max(y1, 1e-3)];
       targetDomainRef.current = target;

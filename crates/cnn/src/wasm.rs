@@ -146,6 +146,11 @@ impl WasmCnnEngine {
         self.inner.refresh_accuracy_sampled();
     }
 
+    #[wasm_bindgen(js_name = refreshLossTest)]
+    pub fn refresh_loss_test(&mut self) {
+        self.inner.refresh_loss_test();
+    }
+
     #[wasm_bindgen(js_name = pushLossHistory)]
     pub fn push_loss_history(&mut self) {
         self.inner.push_loss_history();
@@ -158,6 +163,13 @@ impl WasmCnnEngine {
     #[wasm_bindgen(js_name = lossHistory)]
     pub fn loss_history(&self) -> Result<JsValue, JsValue> {
         to_js_value(&self.inner.loss_history)
+    }
+
+    /// Bounded transport view of the loss curve — one call per play tick must
+    /// not cost O(total epochs). See `PlaygroundEngine::loss_history_view`.
+    #[wasm_bindgen(js_name = lossHistoryView)]
+    pub fn loss_history_view(&self, max_points: usize) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.loss_history_view(max_points))
     }
 
     pub fn metas(&self) -> Result<JsValue, JsValue> {

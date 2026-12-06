@@ -33,7 +33,6 @@ import {
   CnnPlayVizRefContext,
   FeatureMapRefContext,
   KernelExpandContext,
-  PaintGenerationContext,
   ReceptiveFieldContext,
   TrainingLiveRefContext,
   TrainingStatsRefContext,
@@ -53,7 +52,6 @@ import {
 export interface CnnFlowGraphProps {
   pipeline: CnnPipelineView;
   selectedNodeId: string | null;
-  paintGeneration: number;
   featureMaps: FeatureMapSnapshot[];
   /** Config kernel sizes by layer id — layout must react before WASM dumps catch up. */
   layerKernelSizes?: Record<string, number>;
@@ -140,6 +138,51 @@ function layoutPipelineNodes(nodes: Node<CnnNodeData>[]): Node<CnnNodeData>[] {
   });
 }
 
+function shallowEqual<A extends object, B extends object>(a: A, b: B): boolean {
+  const keys = Object.keys(a) as Array<keyof A>;
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[key] === (b as Record<string, unknown>)[key as string]);
+}
+
+/** Last render's object when every entry is equal: consumers keyed on identity stay quiet. */
+function useStableRecord<T>(next: Record<string, T>): Record<string, T> {
+  const prevRef = useRef(next);
+  const prev = prevRef.current;
+  if (prev === next) return next;
+  const same = shallowEqual(prev, next);
+  if (!same) prevRef.current = next;
+  return same ? prev : next;
+}
+
+/**
+ * Reuse last render's object for every node that did not change. The mapping is
+ * recomputed on each snapshot flush because the dense edges beside the nodes
+ * are live, and React Flow re-renders a node whenever its object is new — with
+ * fresh objects every node would re-render ~12 times a second.
+ */
+function useStableNodes(next: Node<CnnNodeData>[]): Node<CnnNodeData>[] {
+  const prevRef = useRef(next);
+  const prev = prevRef.current;
+  if (prev === next) return next;
+  const prevById = new Map(prev.map((n) => [n.id, n]));
+  let unchanged = prev.length === next.length;
+  const out = next.map((node, i) => {
+    const before = prevById.get(node.id);
+    const reuse =
+      before !== undefined &&
+      before === prev[i] &&
+      before.type === node.type &&
+      before.width === node.width &&
+      before.height === node.height &&
+      shallowEqual(before.data, node.data);
+    if (!reuse) unchanged = false;
+    return reuse ? before : node;
+  });
+  if (unchanged) return prev;
+  prevRef.current = out;
+  return out;
+}
+
 function CnnFlowGraphInner(props: CnnFlowGraphProps) {
   const {
     pipeline,
@@ -166,17 +209,21 @@ function CnnFlowGraphInner(props: CnnFlowGraphProps) {
     [t],
   );
 
-  const kernelSizeByLayerId = useMemo(() => {
-    const out: Record<string, number> = { ...(layerKernelSizes ?? {}) };
-    for (const m of featureMaps) {
-      if (out[m.layerId] != null) continue;
-      const k2 = m.kernels2d?.[0]?.length;
-      const k1 = m.kernels1d?.[0]?.length;
-      if (k2 && k2 > 0) out[m.layerId] = k2;
-      else if (k1 && k1 > 0) out[m.layerId] = k1;
-    }
-    return out;
-  }, [featureMaps, layerKernelSizes]);
+  // Stable while the sizes are: it feeds the RF api below, and an identity change
+  // there would re-render every map that shows a receptive field.
+  const kernelSizeByLayerId = useStableRecord(
+    useMemo(() => {
+      const out: Record<string, number> = { ...(layerKernelSizes ?? {}) };
+      for (const m of featureMaps) {
+        if (out[m.layerId] != null) continue;
+        const k2 = m.kernels2d?.[0]?.length;
+        const k1 = m.kernels1d?.[0]?.length;
+        if (k2 && k2 > 0) out[m.layerId] = k2;
+        else if (k1 && k1 > 0) out[m.layerId] = k1;
+      }
+      return out;
+    }, [featureMaps, layerKernelSizes]),
+  );
 
   const rfLayers = useMemo(
     () => buildRfLayerMetas(pipeline.layers, kernelSizeByLayerId),
@@ -255,10 +302,11 @@ function CnnFlowGraphInner(props: CnnFlowGraphProps) {
       }),
     [pipeline, selectedNodeId, featureMaps, kernelSizeByLayerId, labelFor],
   );
+  const stableNodes = useStableNodes(mapped.nodes);
 
-  const nodeKey = mapped.nodes.map((n) => n.id).join(",");
+  const nodeKey = stableNodes.map((n) => n.id).join(",");
   /** Include sizes so kernel / filter changes re-fit the viewport. */
-  const layoutKey = mapped.nodes
+  const layoutKey = stableNodes
     .map(
       (n) =>
         `${n.id}:${n.data.channels}:${n.data.length ?? 0}:${n.data.kernelSize ?? 0}:${n.width ?? 0}:${n.height ?? 0}`,
@@ -271,13 +319,13 @@ function CnnFlowGraphInner(props: CnnFlowGraphProps) {
     setKernelExpand(null);
   }, [nodeKey]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(layoutPipelineNodes(mapped.nodes));
+  const [nodes, setNodes, onNodesChange] = useNodesState(layoutPipelineNodes(stableNodes));
 
   // Sync pipeline → RF nodes; re-pack X from widths; keep vertical centers on the midline.
   useLayoutEffect(() => {
     setNodes((prev) => {
       const prevById = new Map(prev.map((n) => [n.id, n]));
-      const merged = mapped.nodes.map((n) => {
+      const merged = stableNodes.map((n) => {
         const cur = prevById.get(n.id);
         // Same-pad keeps rows/cols fixed when kernel size changes — must key on kernelSize.
         const sizeDirty =
@@ -300,7 +348,7 @@ function CnnFlowGraphInner(props: CnnFlowGraphProps) {
       });
       return layoutPipelineNodes(merged);
     });
-  }, [mapped.nodes, setNodes]);
+  }, [stableNodes, setNodes]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<Node<CnnNodeData>>[]) => {
@@ -433,11 +481,9 @@ export function CnnFlowGraph(props: CnnFlowGraphProps) {
       <TrainingStatsRefContext.Provider value={props.statsRef}>
         <TrainingLiveRefContext.Provider value={props.trainingLiveRef}>
           <CnnPlayVizRefContext.Provider value={props.playVizRef}>
-            <PaintGenerationContext.Provider value={props.paintGeneration}>
-              <ReactFlowProvider>
-                <CnnFlowGraphInner {...props} />
-              </ReactFlowProvider>
-            </PaintGenerationContext.Provider>
+            <ReactFlowProvider>
+              <CnnFlowGraphInner {...props} />
+            </ReactFlowProvider>
           </CnnPlayVizRefContext.Provider>
         </TrainingLiveRefContext.Provider>
       </TrainingStatsRefContext.Provider>

@@ -20,7 +20,7 @@ pub struct TransformerConfig {
 impl Default for TransformerConfig {
     fn default() -> Self {
         Self {
-            alphabet_size: 40,
+            alphabet_size: crate::tasks::VOCAB,
             d_model: 32,
             heads: 4,
             enc_layers: 2,

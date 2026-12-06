@@ -59,8 +59,6 @@ export const FeatureMapRefContext = createContext<RefObject<FeatureMapStore> | n
 export const TrainingStatsRefContext = createContext<RefObject<CnnTrainingStats> | null>(null);
 export const TrainingLiveRefContext = createContext<RefObject<boolean> | null>(null);
 export const CnnPlayVizRefContext = createContext<RefObject<CnnPlayViz> | null>(null);
-/** Incremented when node canvases should repaint from the feature-map ref. */
-export const PaintGenerationContext = createContext(0);
 export const ReceptiveFieldContext = createContext<ReceptiveFieldApi | null>(null);
 export const KernelExpandContext = createContext<KernelExpandApi | null>(null);
 

@@ -1,4 +1,10 @@
-import type { FromTrainWorker, ToTrainWorker, TrainRebuildReason, TrainSnapshot } from "./protocol";
+import type {
+  FromTrainWorker,
+  LossTail,
+  ToTrainWorker,
+  TrainRebuildReason,
+  TrainSnapshot,
+} from "./protocol";
 
 /** True when the environment can spawn module workers. */
 export function canUseTrainWorkers(): boolean {
@@ -7,12 +13,14 @@ export function canUseTrainWorkers(): boolean {
 
 export type TrainWorkerTickHandler = (snapshot: TrainSnapshot) => void;
 export type TrainWorkerErrorHandler = (message: string) => void;
+export type TrainWorkerLossTailHandler = (tail: LossTail) => void;
 
 export interface TrainWorkerClientOptions {
   /** Factory that returns a Worker (or a Worker-like shim). */
   createWorker: () => Worker;
   onTick?: TrainWorkerTickHandler;
   onError?: TrainWorkerErrorHandler;
+  onLossTail?: TrainWorkerLossTailHandler;
 }
 
 /**
@@ -26,6 +34,7 @@ export class TrainWorkerClient {
   private disposed = false;
   private onTick: TrainWorkerTickHandler | undefined;
   private onError: TrainWorkerErrorHandler | undefined;
+  private onLossTail: TrainWorkerLossTailHandler | undefined;
   private rebuildWaiters: Array<() => void> = [];
   /** Latest snapshot (ready or tick). */
   snapshot: TrainSnapshot | null = null;
@@ -33,6 +42,7 @@ export class TrainWorkerClient {
   constructor(private readonly options: TrainWorkerClientOptions) {
     this.onTick = options.onTick;
     this.onError = options.onError;
+    this.onLossTail = options.onLossTail;
   }
 
   setOnTick(handler: TrainWorkerTickHandler | undefined): void {
@@ -41,6 +51,10 @@ export class TrainWorkerClient {
 
   setOnError(handler: TrainWorkerErrorHandler | undefined): void {
     this.onError = handler;
+  }
+
+  setOnLossTail(handler: TrainWorkerLossTailHandler | undefined): void {
+    this.onLossTail = handler;
   }
 
   async init(config: unknown): Promise<TrainSnapshot> {
@@ -128,6 +142,11 @@ export class TrainWorkerClient {
 
   private handleMessage(msg: FromTrainWorker): void {
     if (this.disposed) return;
+    if (msg.type === "loss-tail") {
+      // No snapshot on a delta — the curve store splices it in by itself.
+      this.onLossTail?.(msg);
+      return;
+    }
     if (msg.type === "error") {
       this.onError?.(msg.message);
       // Unblock any waiter so Play is not stuck forever after a failed rebuild.
