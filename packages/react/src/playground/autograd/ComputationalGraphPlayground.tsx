@@ -3,6 +3,7 @@ import { AUTOGRAD_PRESETS, CompGraphEngine, type AutogradOp, type AutogradPreset
 import { AutogradFlowGraph } from "./AutogradFlowGraph";
 import { AutogradPalette } from "./AutogradPalette";
 import { AutogradInspector } from "./AutogradInspector";
+import { AutogradLatexPanel } from "./AutogradLatexPanel";
 import { useAutogradMessages } from "./messages";
 
 export interface ComputationalGraphPlaygroundProps {
@@ -239,6 +240,7 @@ export function ComputationalGraphPlayground({
               onRemoveEdge={onRemoveEdge}
             />
           </aside>
+          <AutogradLatexPanel graph={graph} />
         </AutogradFlowGraph>
       </div>
     </div>

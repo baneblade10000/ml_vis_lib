@@ -6,6 +6,7 @@ export {
 } from "./graph";
 
 export { evaluateOp, localDerivatives } from "./ops";
+export { autogradToLatex } from "./latex";
 
 export {
   AUTOGRAD_PALETTE_OPS,
