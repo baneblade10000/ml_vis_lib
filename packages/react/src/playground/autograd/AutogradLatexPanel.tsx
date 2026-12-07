@@ -7,7 +7,6 @@ export function AutogradLatexPanel({ graph }: { graph: AutogradGraph }) {
 
   return (
     <aside className="nn-flow-dock nn-flow-dock--right ag-latex-panel" aria-label="LaTeX" data-testid="autograd-latex">
-      <h2 className="nn-flow-dock-title">LaTeX</h2>
       <div className="ag-latex-lines">
         {lines.length > 0 ? (
           lines.map((line, index) => (

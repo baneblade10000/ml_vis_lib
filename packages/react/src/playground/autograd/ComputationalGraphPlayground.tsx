@@ -88,6 +88,11 @@ export function ComputationalGraphPlayground({
     afterEdit();
   }, [engine, afterEdit]);
 
+  const onSetNodeSymbol = useCallback((id: string, symbol: string) => {
+    engine.setNodeSymbol(id, symbol);
+    bump();
+  }, [engine, bump]);
+
   const onSetNodeValue = useCallback((id: string, value: number) => {
     engine.setNodeValue(id, value);
     afterEdit();
@@ -133,13 +138,13 @@ export function ComputationalGraphPlayground({
   }, [engine, bump]);
 
   const presetLabels: Record<AutogradPresetId, string> = {
+    empty: t.presetEmpty,
     expr: t.presetExpr,
     neuron: t.presetNeuron,
     sigmoid: t.presetSigmoid,
     hinge: t.presetHinge,
     twolayer: t.presetTwoLayer,
     mlp: t.presetMlp,
-    attention: t.presetAttention,
   };
 
   const graph = engine.graph;
@@ -234,6 +239,7 @@ export function ComputationalGraphPlayground({
               version={version}
                   selectedNodeId={selectedNodeId}
               selectedEdgeId={selectedEdgeId}
+              onSetNodeSymbol={onSetNodeSymbol}
               onSetNodeValue={onSetNodeValue}
               onSetOutput={onSetOutput}
               onRemoveNode={onRemoveNode}

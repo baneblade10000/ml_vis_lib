@@ -14,14 +14,15 @@ export type AutogradMessages = {
   backward: string;
   reset: string;
   preset: string;
+  presetEmpty: string;
   presetExpr: string;
   presetNeuron: string;
   presetSigmoid: string;
   presetHinge: string;
   presetTwoLayer: string;
   presetMlp: string;
-  presetAttention: string;
-  blocks: string;
+  argBlocks: string;
+  fnBlocks: string;
   paletteHint: string;
   value: string;
   grad: string;
@@ -29,6 +30,8 @@ export type AutogradMessages = {
   inspectorNode: string;
   inspectorEdge: string;
   inspectorOp: string;
+  inspectorSymbol: string;
+  inspectorSymbolHint: string;
   inspectorValue: string;
   inspectorLocalDer: string;
   inspectorFrom: string;
@@ -81,14 +84,15 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     backward: "Backward",
     reset: "Reset",
     preset: "Preset",
+    presetEmpty: "Empty graph",
     presetExpr: "(a + b) · c",
     presetNeuron: "Neuron tanh(w·x + b)",
     presetSigmoid: "Sigmoid σ(w·x + b)",
     presetHinge: "Hinge loss max(0, 1 − y·ŷ)",
     presetTwoLayer: "Two-layer network",
     presetMlp: "MLP 2 → 3 → 1",
-    presetAttention: "Attention (2 positions)",
-    blocks: "Operations",
+    argBlocks: "Arguments",
+    fnBlocks: "Functions",
     paletteHint: "Click or drag onto canvas · Connect handles · Del to remove",
     value: "value",
     grad: "grad",
@@ -96,6 +100,8 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     inspectorNode: "Node",
     inspectorEdge: "Edge",
     inspectorOp: "Operation",
+    inspectorSymbol: "Symbol",
+    inspectorSymbolHint: "An operation with a symbol gets its own LaTeX definition; leave it empty to inline the operation",
     inspectorValue: "Value",
     inspectorLocalDer: "Local ∂",
     inspectorFrom: "From",
@@ -119,14 +125,15 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     backward: "Обратный ход",
     reset: "Сброс",
     preset: "Пример",
+    presetEmpty: "Пустой",
     presetExpr: "(a + b) · c",
     presetNeuron: "Нейрон tanh(w·x + b)",
     presetSigmoid: "Сигмоид σ(w·x + b)",
     presetHinge: "Hinge loss max(0, 1 − y·ŷ)",
     presetTwoLayer: "Двухслойная сеть",
     presetMlp: "MLP 2 → 3 → 1",
-    presetAttention: "Attention (2 позиции)",
-    blocks: "Операции",
+    argBlocks: "Аргументы",
+    fnBlocks: "Функции",
     paletteHint: "Клик или перетаскивание на холст · Соединяйте порты · Del — удалить",
     value: "значение",
     grad: "градиент",
@@ -134,6 +141,8 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     inspectorNode: "Узел",
     inspectorEdge: "Ребро",
     inspectorOp: "Операция",
+    inspectorSymbol: "Символ",
+    inspectorSymbolHint: "Операция с символом получает отдельную строку в LaTeX; без символа подставляется в основную формулу",
     inspectorValue: "Значение",
     inspectorLocalDer: "Локальная ∂",
     inspectorFrom: "Откуда",

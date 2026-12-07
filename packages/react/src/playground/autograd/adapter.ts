@@ -1,6 +1,14 @@
 import { Position, type Edge, type Node, type NodeHandle } from "@xyflow/react";
-import { OP_SPECS, type AutogradGraph, type AutogradOp, type AutogradPass } from "@ml-vis/core/autograd";
-import { weightColor } from "@ml-vis/core/network";
+import {
+  autogradNodeDenomLatex,
+  autogradNodeLatex,
+  OP_SPECS,
+  type AutogradGraph,
+  type AutogradNode,
+  type AutogradOp,
+  type AutogradPass,
+} from "@ml-vis/core/autograd";
+export type { AutogradOp };
 
 export const AUTOGRAD_DRAG_TYPE = "application/reactflow-autograd";
 
@@ -43,6 +51,14 @@ export type AutogradNodeData = {
   op: AutogradOp;
   symbol: string;
   label: string;
+  /** The graph output's label: the numerator of the node's gradient fraction. */
+  outLabel: string;
+  /** Whether the label already is the value (an unnamed constant): the value line is then redundant. */
+  labelIsValue: boolean;
+  /** LaTeX name for a fraction's denominator: an unnamed constant reads as \mathrm{const}, never as its value. */
+  fracDenom: string;
+  /** The node's label typeset as LaTeX: an expression over the input names. */
+  latexLabel: string;
   value: number;
   grad: number;
   isLeaf: boolean;
@@ -58,6 +74,9 @@ export type AutogradNodeData = {
 };
 
 export type AutogradEdgeData = {
+  /** The edge feeds its local derivative into: ∂(target)/∂(source), the labels name the fraction. */
+  sourceLabel: string;
+  targetLabel: string;
   localDer: number;
   /** Whether the local derivative is known; the backward pass sets it when it goes through the edge's target. */
   hasLocalDer: boolean;
@@ -65,20 +84,12 @@ export type AutogradEdgeData = {
   stepInput: boolean;
 };
 
-/** Smallest blend toward the endpoint: a gradient label has to stay readable. */
-const GRAD_INK_FLOOR = 0.35;
-/** |∂| at which the label reaches the scale endpoint. */
-const GRAD_SATURATION = 4;
-
 /**
- * Text color for a gradient on the numeric scale (negative → white at 0 →
- * positive), linearly in |grad|. No gradient takes the muted ink: white, the
- * scale's zero, would be invisible on a node.
+ * Text color for a gradient label: always the crimson ink, whatever the value.
+ * The numeric scale it once mapped onto is gone.
  */
-export function gradColor(grad: number): string {
-  if (!Number.isFinite(grad) || grad === 0) return "#94a3b8";
-  const mag = Math.min(1, Math.abs(grad) / GRAD_SATURATION);
-  return weightColor(Math.sign(grad) * (GRAD_INK_FLOOR + (1 - GRAD_INK_FLOOR) * mag), 1);
+export function gradColor(_grad: number): string {
+  return "#dc2626";
 }
 
 export function autogradToFlow(
@@ -100,6 +111,16 @@ export function autogradToFlow(
     return null;
   };
 
+  // In a fraction's denominator a name beats an expression; an unnamed constant
+  // reads as \mathrm{const} — "c" could collide with a variable the user named c.
+  const fracDenomOf = (n: AutogradNode | undefined): string =>
+    autogradNodeDenomLatex(n) ?? autogradNodeLatex(graph, n);
+
+  // A long output expression would bloat every fraction: fall back to "f", as in ∂f/∂x.
+  const outNode = graph.nodes.get(graph.outputId);
+  const outLabel =
+    graph.labelOf(outNode).length <= 4 ? graph.labelOf(outNode) : "f";
+
   for (const node of graph.nodes.values()) {
     const pos = graph.positions.get(node.id) ?? { x: 0, y: 0 };
     const spec = OP_SPECS[node.op];
@@ -119,27 +140,30 @@ export function autogradToFlow(
       width: PORT_SIZE,
       height: PORT_SIZE,
     });
-    const handles: NodeHandle[] = inputPorts.map((_, port) => ({
-      type: "target",
-      position: Position.Left,
-      id: autogradPortHandle(port),
-      ...box(0, autogradPortOffset(inputPorts.length, port) * height),
-    }));
-    if (type !== "sink") {
-      handles.push({ type: "source", position: Position.Right, ...box(width, height / 2) });
-    }
+    // Declared handle bounds are final for React Flow — it stops measuring the
+    // DOM once a node ships a `handles` list. That is safe for a leaf: a fixed
+    // circle. An operation sizes to its content, so its ports (the source one
+    // especially, at the moving right edge) must come from DOM measurement.
+    const handles: NodeHandle[] | undefined = node.isLeaf
+      ? [{ type: "source", position: Position.Right, ...box(width, height / 2) }]
+      : undefined;
     nodes.push({
       id: node.id,
       type,
       position: pos,
-      width,
+      // Leaves are fixed circles; operations size to their content (React Flow
+      // measures the DOM), so a long fraction widens the node instead of clipping.
+      ...(node.isLeaf ? { width } : {}),
       height,
-      // Declared, not left to be measured: an edge and the port it feeds appear in the same frame.
-      handles,
+      ...(handles ? { handles } : {}),
       data: {
         op: node.op,
         symbol: spec.symbol,
-        label: node.label ?? spec.label,
+        label: graph.labelOf(node),
+        latexLabel: autogradNodeLatex(graph, node),
+        labelIsValue: node.op === "const" && !node.named,
+        fracDenom: fracDenomOf(node),
+        outLabel,
         value: node.value,
         grad: node.grad,
         isLeaf: node.isLeaf,
@@ -162,6 +186,8 @@ export function autogradToFlow(
       type: "autograd",
       selected: options.selectedEdgeId === edge.id,
       data: {
+        sourceLabel: fracDenomOf(graph.nodes.get(edge.source)),
+        targetLabel: autogradNodeLatex(graph, graph.nodes.get(edge.target)),
         localDer: edge.localDer,
         hasLocalDer: graph.hasLocalDer(edge.id),
         stepInput: lastIds.has(edge.target),

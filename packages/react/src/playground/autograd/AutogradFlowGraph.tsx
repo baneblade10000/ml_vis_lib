@@ -51,6 +51,8 @@ function viewportForNodes(
   container: { width: number; height: number },
 ): { x: number; y: number; zoom: number } | null {
   if (!nodes.length || container.width <= 0 || container.height <= 0) return null;
+  // An operation sizes to its content, so only React Flow's measurement knows
+  // how wide it is; fitting before that would clip its right edge.
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -58,10 +60,10 @@ function viewportForNodes(
   for (const node of nodes) {
     minX = Math.min(minX, node.position.x);
     minY = Math.min(minY, node.position.y);
-    maxX = Math.max(maxX, node.position.x + (node.width ?? 0));
-    maxY = Math.max(maxY, node.position.y + (node.height ?? 0) + LABEL_MARGIN);
+    maxX = Math.max(maxX, node.position.x + (node.measured?.width ?? 0));
+    maxY = Math.max(maxY, node.position.y + (node.measured?.height ?? 0) + LABEL_MARGIN);
   }
-  const pad = { top: 32, bottom: 32, left: 290, right: 64 };
+  const pad = { top: 32, bottom: 32, left: 300, right: 64 };
   const availWidth = Math.max(container.width - pad.left - pad.right, 120);
   const availHeight = Math.max(container.height - pad.top - pad.bottom, 120);
   const boundsWidth = Math.max(maxX - minX, 1);
@@ -71,7 +73,9 @@ function viewportForNodes(
     FIT_MAX_ZOOM,
   );
   return {
-    x: pad.left + (availWidth - boundsWidth * zoom) / 2 - minX * zoom,
+    // Level with the palette on the left rather than centred: the LaTeX panel
+    // owns the top-right corner, and a centred graph drifts under it.
+    x: pad.left - minX * zoom,
     y: pad.top + (availHeight - boundsHeight * zoom) / 2 - minY * zoom,
     zoom,
   };
@@ -128,15 +132,23 @@ function AutogradFlowGraphInner({
     return () => ro.disconnect();
   }, []);
 
+  // The nodes to fit: the current graph's nodes, once React Flow has measured
+  // each of them. Right after a preset switch the state still holds the previous
+  // graph's nodes, so a mismatch yields nothing and the fit waits.
+  const fitNodes = useMemo(() => {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const current = computedNodes.map((node) => byId.get(node.id));
+    const isCurrent = (node: Node<AutogradNodeData> | undefined, computed: Node<AutogradNodeData>) =>
+      node?.measured?.width && node.measured.height && node.position.x === computed.position.x && node.position.y === computed.position.y;
+    return current.every((node, index) => isCurrent(node, computedNodes[index])) ? (current as Node<AutogradNodeData>[]) : null;
+  }, [computedNodes, nodes]);
+
   useEffect(() => {
     if (fitKeyRef.current === fitViewKey) return;
-    if (measured.width <= 0) return;
-    const vp = viewportForNodes(computedNodes, measured);
-    if (vp) {
-      rf.setViewport(vp);
-      fitKeyRef.current = fitViewKey;
-    }
-  }, [fitViewKey, measured, computedNodes, rf]);
+    if (measured.width <= 0 || !fitNodes) return;
+    rf.setViewport(viewportForNodes(fitNodes, measured)!);
+    fitKeyRef.current = fitViewKey;
+  }, [fitViewKey, measured, fitNodes, rf]);
 
   const onNodeDragStart: OnNodeDrag<Node<AutogradNodeData>> = useCallback((_, node) => {
     draggingRef.current.add(node.id);

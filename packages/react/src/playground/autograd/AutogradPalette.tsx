@@ -1,4 +1,5 @@
 import { AUTOGRAD_PALETTE_OPS, OP_SPECS, type AutogradOp } from "@ml-vis/core/autograd";
+import katex from "katex";
 import { AUTOGRAD_DRAG_TYPE } from "./adapter";
 import { useAutogradMessages } from "./messages";
 
@@ -8,14 +9,24 @@ function onDragStart(event: React.DragEvent, op: AutogradOp) {
   event.dataTransfer.effectAllowed = "move";
 }
 
-export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void }) {
-  const t = useAutogradMessages();
+const ARG_OPS: AutogradOp[] = AUTOGRAD_PALETTE_OPS.filter((op) => op === "input" || op === "const");
+const FN_OPS: AutogradOp[] = AUTOGRAD_PALETTE_OPS.filter((op) => op !== "input" && op !== "const");
 
+function PaletteGroup({
+  title,
+  ops,
+  onAddOp,
+}: {
+  title: string;
+  ops: AutogradOp[];
+  onAddOp: (op: AutogradOp) => void;
+}) {
+  const t = useAutogradMessages();
   return (
-    <div className="nn-network-palette ag-palette" data-testid="autograd-palette">
-      <div className="nn-network-palette-title">{t.blocks}</div>
+    <>
+      <div className="nn-network-palette-title">{title}</div>
       <div className="nn-network-palette-items ag-palette-items">
-        {AUTOGRAD_PALETTE_OPS.map((op) => (
+        {ops.map((op) => (
           <div
             key={op}
             className="nn-network-palette-item ag-palette-item"
@@ -33,11 +44,17 @@ export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void
             }}
             title={t.opLabels[op]}
           >
-            <span className="nn-network-palette-icon ag-palette-icon">
+            <span
+              className={`nn-network-palette-icon ag-palette-icon${OP_SPECS[op].symbol.length > 2 ? " ag-palette-icon--word" : ""}`}
+            >
               {op === "input" ? (
-                <svg className="ag-palette-variable-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M5.5 4.5C8 8.5 12.5 15.5 18.5 20M18.5 4C15 8.5 10 14.5 5 19.5" />
-                </svg>
+                <span
+                  className="ag-palette-variable-icon"
+                  aria-hidden="true"
+                  dangerouslySetInnerHTML={{
+                    __html: katex.renderToString("x", { throwOnError: false }),
+                  }}
+                />
               ) : (
                 OP_SPECS[op].symbol
               )}
@@ -46,6 +63,17 @@ export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void }) {
+  const t = useAutogradMessages();
+
+  return (
+    <div className="nn-network-palette ag-palette" data-testid="autograd-palette">
+      <PaletteGroup title={t.argBlocks} ops={ARG_OPS} onAddOp={onAddOp} />
+      <PaletteGroup title={t.fnBlocks} ops={FN_OPS} onAddOp={onAddOp} />
       <p className="nn-network-palette-hint">{t.paletteHint}</p>
     </div>
   );
