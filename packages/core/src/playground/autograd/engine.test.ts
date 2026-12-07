@@ -6,8 +6,8 @@ function opIds(engine: CompGraphEngine): string[] {
   return [...engine.graph.nodes.values()].filter((n) => !n.isLeaf).map((n) => n.id);
 }
 
-function leaf(engine: CompGraphEngine, label: string) {
-  return [...engine.graph.nodes.values()].find((n) => n.label === label)!;
+function leaf(engine: CompGraphEngine, symbol: string) {
+  return [...engine.graph.nodes.values()].find((n) => n.symbol === symbol)!;
 }
 
 function expectNothingComputed(engine: CompGraphEngine, total = 2): void {
@@ -57,7 +57,7 @@ describe("CompGraphEngine", () => {
 
   it("connectNodes feeds the port it is given", () => {
     const engine = new CompGraphEngine({ preset: "hinge" });
-    const margin = [...engine.graph.nodes.values()].find((n) => n.label === "1−y·ŷ")!;
+    const margin = [...engine.graph.nodes.values()].find((n) => engine.graph.labelOf(n) === "1−y·ŷ")!;
     const y = leaf(engine, "y");
 
     // y takes port 0 over from the constant 1.
@@ -134,13 +134,30 @@ describe("CompGraphEngine", () => {
     expect(engine.graph.getNode(sum)!.value).toBe(9);
   });
 
-  it("reset and loadPreset hand back a graph with nothing computed", () => {
+  it("changes a node symbol without invalidating computed values", () => {
+    const engine = new CompGraphEngine();
+    const [sum] = opIds(engine);
+    engine.runBackward();
+
+    expect(engine.setNodeSymbol(sum, "subtotal")).toBe(true);
+
+    expect(engine.graph.getNode(sum)!.symbol).toBe("subtotal");
+    expect(engine.graph.forwardProgress()).toEqual({ done: 2, total: 2 });
+    expect(engine.graph.backwardProgress()).toEqual({ done: 2, total: 2 });
+  });
+
+  it("reset forgets the passes but keeps the edited graph", () => {
     const engine = new CompGraphEngine();
     engine.runBackward();
+    const extra = engine.graph.addNode("input", { symbol: "q" });
+    const before = [...engine.graph.nodes.keys()];
+
     engine.reset();
     expectNothingComputed(engine);
+    expect([...engine.graph.nodes.keys()]).toEqual(before);
+    expect(engine.graph.getNode(extra.id)?.symbol).toBe("q");
+    expect(engine.config.preset).toBe("expr");
 
-    engine.runStep();
     engine.loadPreset("neuron");
     expectNothingComputed(engine, 4);
   });

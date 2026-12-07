@@ -1,6 +1,6 @@
 import { AutogradGraph } from "./graph";
 import { AUTOGRAD_PRESETS, buildAutogradPreset, type AutogradPresetId } from "./presets";
-import { OP_SPECS, type AutogradOp, type AutogradPosition, type AutogradStep } from "./types";
+import { type AutogradOp, type AutogradPosition, type AutogradStep } from "./types";
 
 export interface CompGraphConfig {
   preset: AutogradPresetId;
@@ -36,10 +36,8 @@ export class CompGraphEngine {
 
   /** Add a palette node at the given canvas position. Leaf nodes get a default value. */
   addPaletteNode(op: AutogradOp, position: AutogradPosition): string {
-    const spec = OP_SPECS[op];
     const value = op === "const" ? 1 : 0;
-    const label = spec.leaf ? undefined : spec.label;
-    const node = this.graph.addNode(op, { position, value, label });
+    const node = this.graph.addNode(op, { position, value });
     this.invalidate();
     return node.id;
   }
@@ -77,6 +75,13 @@ export class CompGraphEngine {
 
   setNodePosition(nodeId: string, position: AutogradPosition): void {
     this.graph.setPosition(nodeId, position);
+  }
+
+  setNodeSymbol(nodeId: string, symbol: string): boolean {
+    const node = this.graph.getNode(nodeId);
+    if (!node) return false;
+    node.symbol = symbol.trim();
+    return true;
   }
 
   /** Update an editable leaf (input / const) scalar; every computed value and gradient goes stale with it. */
@@ -124,10 +129,13 @@ export class CompGraphEngine {
     this.graph.backward();
   }
 
+  /** Clears the passes: every computed value and gradient is forgotten, the graph itself stays as edited. */
   reset(): void {
-    this.graph = buildAutogradPreset(this.config.preset);
+    this.graph.recomputeTopoOrder();
+    this.graph.resetPasses();
   }
 
+  /** Brings back the preset the page started with, the current graph discarded. */
   resetToInitial(): void {
     this.config = { ...DEFAULT_COMPGRAPH_CONFIG, preset: this.initialPreset };
     this.graph = buildAutogradPreset(this.initialPreset);

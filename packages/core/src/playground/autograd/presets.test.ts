@@ -20,17 +20,16 @@ function nodeWidth(node: AutogradNode): number {
 }
 
 const [h1, h2, h3] = [0.5 * 1 - 1 * 0.5 + 0.25, -0.5 * 1 + 1 * 0.5 - 0.25, 1 * 1 + 0.5 * 0.5].map(Math.tanh);
-const [e1, e2] = [Math.exp(1 * 1), Math.exp(1 * -1)];
 
 /** Closed form of each preset's output at its default leaf values. */
 const EXPECTED_OUTPUT: Record<AutogradPresetId, number> = {
+  empty: NaN,
   expr: (2 + -3) * 4,
   neuron: Math.tanh(1 * -2 + 0.5 * 1 + 0.5),
   sigmoid: 1 / (1 + Math.exp(-(-2 * 1 + 1 * 0.5 + 0.5))),
   hinge: Math.max(0, 1 - -1 * (1 * 2 + 0.5)),
   twolayer: Math.tanh(-0.5 * Math.tanh(1 * 2 - 1) + 0.25),
   mlp: h1 - h2 + 0.5 * h3 + 0.1,
-  attention: (e1 * 2 + e2 * -1) / (e1 + e2),
 };
 
 /** Central finite difference of the output with respect to one leaf. */
@@ -50,10 +49,10 @@ function numericGrad(graph: AutogradGraph, leafId: string, step = 1e-6): number 
 }
 
 function nodeByLabel(graph: AutogradGraph, label: string) {
-  return [...graph.nodes.values()].find((n) => n.label === label)!;
+  return [...graph.nodes.values()].find((n) => graph.labelOf(n) === label)!;
 }
 
-describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
+describe.each<AutogradPresetId>(AUTOGRAD_PRESETS.filter((preset) => preset !== "empty"))("preset %s", (preset) => {
   it("computes the documented function", () => {
     const g = buildAutogradPreset(preset);
     g.forward();
@@ -72,7 +71,7 @@ describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
     const g = buildAutogradPreset(preset);
     const boxes = [...g.nodes.values()].map((n) => {
       const position = g.positions.get(n.id);
-      expect(position, `node ${n.label} has no position`).toBeDefined();
+      expect(position, `node ${g.labelOf(n)} has no position`).toBeDefined();
       return { x: position!.x, y: position!.y, width: nodeWidth(n), height: nodeHeight(g, n) };
     });
 
@@ -88,7 +87,7 @@ describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
     for (const edge of g.edges.values()) {
       const source = g.positions.get(edge.source)!;
       const target = g.positions.get(edge.target)!;
-      expect(source.x, `${g.getNode(edge.source)!.label} -> ${g.getNode(edge.target)!.label} goes backwards`).toBeLessThan(
+      expect(source.x, `${g.labelOf(g.getNode(edge.source))} -> ${g.labelOf(g.getNode(edge.target))} goes backwards`).toBeLessThan(
         target.x,
       );
     }
@@ -114,8 +113,8 @@ describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
       if (node.isLeaf) continue;
       const slots = g.inputEdges(node.id).map((edge) => edge.slot);
       const arity = OP_SPECS[node.op].arity;
-      expect(slots, `${node.label} ports`).toEqual(slots.map((_, port) => port));
-      expect(g.inputPortCount(node.id), `${node.label} port count`).toBe(
+      expect(slots, `${g.labelOf(node)} ports`).toEqual(slots.map((_, port) => port));
+      expect(g.inputPortCount(node.id), `${g.labelOf(node)} port count`).toBe(
         arity === Infinity ? Math.max(2, slots.length) : arity,
       );
     }
@@ -128,7 +127,7 @@ describe.each<AutogradPresetId>(AUTOGRAD_PRESETS)("preset %s", (preset) => {
 
     for (const node of g.nodes.values()) {
       if (!node.isLeaf) continue;
-      expect(node.grad, `gradient of ${node.label}`).toBeCloseTo(numericGrad(g, node.id), 5);
+      expect(node.grad, `gradient of ${g.labelOf(node)}`).toBeCloseTo(numericGrad(g, node.id), 5);
     }
   });
 });
@@ -154,14 +153,22 @@ describe("preset gradients", () => {
     expect(g.getNode(g.outputId)!.value).toBe(0);
     for (const node of g.nodes.values()) {
       if (node.id === g.outputId) continue;
-      expect(node.grad, `gradient of ${node.label}`).toBe(0);
+      expect(node.grad, `gradient of ${g.labelOf(node)}`).toBe(0);
     }
   });
 
-  it("attention: the attention weights sum to one", () => {
-    const g = buildAutogradPreset("attention");
-    g.forward();
+});
 
-    expect(nodeByLabel(g, "α1").value + nodeByLabel(g, "α2").value).toBeCloseTo(1, 12);
+describe("the empty preset", () => {
+  it("has no nodes, no output, and passes that do nothing", () => {
+    const graph = buildAutogradPreset("empty");
+    expect(graph.nodes.size).toBe(0);
+    expect(graph.outputId).toBe("");
+
+    expect(() => {
+      graph.forward();
+      graph.backward();
+    }).not.toThrow();
+    expect(graph.getNode(graph.outputId)).toBeUndefined();
   });
 });
