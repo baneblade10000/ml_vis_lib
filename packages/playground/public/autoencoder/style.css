@@ -167,6 +167,14 @@ canvas {
   aspect-ratio: 1;
   cursor: crosshair;
 }
+/* Координаты зонда в плашке длиннее названия: плашка переходит на новую строку. */
+.plot-title.latent-title { flex-wrap: wrap; }
+/* Скрытое пространство ℝ³ — та же квадратная площадь, но сцену вращают. */
+.plots canvas.scene {
+  cursor: grab;
+  touch-action: none;
+}
+.plots canvas.scene.dragging { cursor: grabbing; }
 /* Плоскость данных — не шире 720px; правее неё — как её читать. */
 .data-body {
   display: grid;
@@ -338,6 +346,7 @@ canvas {
   width: 100%;
   margin-top: 4px;
 }
+.btn[hidden] { display: none; }
 .btn-row { display: flex; gap: 6px; margin-top: 12px; }
 
 hr {

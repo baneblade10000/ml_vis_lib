@@ -50,6 +50,121 @@ export function createPlane(canvas, { r = 4, axisLabels = ['x₁', 'x₂'] } = {
   return plane;
 }
 
+// Скрытая прямая: ось посередине-снизу, над ней кривые плотностей, под ней —
+// дорожки, по которым разложены коды, чтобы точки не садились друг на друга.
+const LINE_LANES = 8;
+
+export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
+  const ctx = canvas.getContext('2d');
+  const line = {
+    canvas,
+    ctx,
+    r,
+    axisLabels,
+    size: 0,
+    /** Дорожка точки: смещение вниз от оси в CSS-пикселях. */
+    laneY(lane) {
+      return 7 + lane * 4.5;
+    },
+    /** Подгоняет холст под CSS-размер и плотность пикселей; размер в CSS-пикселях. */
+    fit() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const size = Math.max(60, canvas.clientWidth || 60);
+      const px = Math.round(size * dpr);
+      if (canvas.width !== px || canvas.height !== px) {
+        canvas.width = px;
+        canvas.height = px;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      line.size = size;
+      line.axis = size * 0.66;     // ось z₁
+      line.base = size * 0.66 - 16; // основание кривых плотности
+      line.top = size * 0.12;      // вершина кривой априора
+      return size;
+    },
+    /** Координата z → CSS-пиксели: на оси (lane = null) или на дорожке. */
+    px(x, lane = null) {
+      return [(x + r) / (2 * r) * line.size, lane === null ? line.axis : line.axis + line.laneY(lane)];
+    },
+    /** CSS-пиксели → координата z на прямой. */
+    world(px) {
+      return Float64Array.from([px / line.size * 2 * r - r]);
+    },
+  };
+  return line;
+}
+
+/** Ось z₁ с делениями и интервалы априора N(0, 1): ±1σ, ±2σ, ±3σ. */
+export function drawLineFrame(line) {
+  const { ctx, r, size } = line;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = token('--nn-border-strong');
+  ctx.beginPath();
+  ctx.moveTo(0, Math.round(line.axis) + 0.5);
+  ctx.lineTo(size, Math.round(line.axis) + 0.5);
+  ctx.stroke();
+  const accent = tokenRgb('--nn-accent');
+  ctx.strokeStyle = rgba(accent, 0.8);
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash(DASH);
+  ctx.beginPath();
+  for (let s = 1; s <= 3; s++) {
+    for (const sign of [-1, 1]) {
+      const [qx] = line.px(sign * s);
+      ctx.moveTo(Math.round(qx) + 0.5, line.base);
+      ctx.lineTo(Math.round(qx) + 0.5, line.axis);
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const muted = token('--nn-text-muted');
+  for (let v = Math.ceil(-r) + 1; v < r; v++) {
+    if (v === 0) continue;
+    const [qx] = line.px(v);
+    drawLabel(line, String(v).replace('-', '−'), qx, line.axis + line.laneY(LINE_LANES) + 6, { color: muted, size: 10 });
+  }
+  for (let s = 1; s <= 3; s++) {
+    for (const sign of [-1, 1]) {
+      const [qx] = line.px(sign * s);
+      // Выше ряда сэмплов (он идёт сразу над основанием кривых).
+      drawLabel(line, `${s}σ`, qx, line.base - 9, { color: token('--nn-accent'), size: 10 });
+    }
+  }
+  ctx.font = font(11, '600');
+  ctx.fillStyle = token('--nn-text-secondary');
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(line.axisLabels[0], size - 2, line.axis - 3);
+}
+
+/**
+ * Плотность на прямой линией: n значений на [−r, r], высота растёт с
+ * p / peak (единица — высота от основания line.base до line.top), сверху
+ * ограничена единицей. fill — залить площадь под кривой.
+ */
+export function drawDensityLine(line, vals, n, peak, { color, alpha = 1, width = 1.4, dash = null, fill = false }) {
+  const { ctx, size } = line;
+  const h = line.base - line.top;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, line.base);
+  for (let i = 0; i < n; i++) {
+    const u = Math.min(1, vals[i] / peak);
+    ctx.lineTo(i / (n - 1) * size, line.base - h * u);
+  }
+  ctx.lineTo(size, line.base);
+  if (fill) {
+    ctx.fillStyle = rgba(color, alpha);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = rgba(color, alpha);
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash ?? []);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawBackground(plane) {
   const { ctx, size } = plane;
   ctx.fillStyle = token('--nn-bg');

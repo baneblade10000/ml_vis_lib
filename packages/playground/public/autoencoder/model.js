@@ -196,10 +196,10 @@ export function massLevels(mix, masses, { samples = 20000, rng } = {}) {
   return masses.map(mass => ({ mass, level: dens[Math.min(samples - 1, Math.floor((1 - mass) * samples))] }));
 }
 
-/** n точек из стандартной нормальной плоскости — априора скрытого кода. */
-export function samplePrior(n, rng) {
-  const Z = new Float64Array(2 * n);
-  for (let i = 0; i < 2 * n; i++) Z[i] = randn(rng);
+/** n точек из стандартной нормальной dim-мерной — априора скрытого кода. */
+export function samplePrior(n, rng, dim = 2) {
+  const Z = new Float64Array(dim * n);
+  for (let i = 0; i < dim * n; i++) Z[i] = randn(rng);
   return Z;
 }
 
@@ -328,18 +328,26 @@ function adamStep(m, batch, lr) {
 }
 
 /**
- * Модель: кодировщик 2 → H → H → (2 | 4), декодер 2 → H → H → 2.
- * У VAE кодировщик выдаёт μ₁, μ₂, log σ₁², log σ₂²; у AE — сам код z.
+ * Модель: кодировщик 2 → H ×depth → (latent | 2·latent), декодер
+ * latent → H ×depth → 2, где latent — размерность кода (1, 2 или 3), depth —
+ * число скрытых слоёв по hidden нейронов в каждом. У VAE кодировщик выдаёт μ
+ * и log σ² по каждому измерению кода; у AE — сам код z.
  */
-export function createModel({ kind, hidden, seed = 1 }) {
+export function createModel({ kind, hidden, seed = 1, latent = 2, depth = 2 }) {
   const rng = mulberry32(seed);
-  const encOut = kind === 'vae' ? 4 : 2;
-  const enc = createMLP([2, hidden, hidden, encOut], rng);
-  const dec = createMLP([2, hidden, hidden, 2], rng);
-  const actsOf = net => net.layers.map(L => new Float64Array(L.inDim)).concat([new Float64Array(encOut)]);
+  const encOut = kind === 'vae' ? 2 * latent : latent;
+  const hiddenSizes = new Array(depth).fill(hidden);
+  const enc = createMLP([2, ...hiddenSizes, encOut], rng);
+  const dec = createMLP([latent, ...hiddenSizes, 2], rng);
+  // Активации слоёв: вход слоя l в acts[l], выход сети — в acts[L].
+  const actsOf = net => net.layers.map(L => new Float64Array(L.inDim)).concat([new Float64Array(net.layers.at(-1).outDim)]);
+  // Производные по активациям тех же слоёв; d[l] — производная по acts[l + 1].
+  const gradsOfActs = net => net.layers.map(L => new Float64Array(L.inDim));
   return {
     kind,
     hidden,
+    latent,
+    depth,
     seed,
     step: 0,
     rng,
@@ -350,15 +358,15 @@ export function createModel({ kind, hidden, seed = 1 }) {
     adam: { t: 0, enc: adamOf(enc), dec: adamOf(dec) },
     buf: {
       encActs: actsOf(enc),
-      decActs: [new Float64Array(2), new Float64Array(hidden), new Float64Array(hidden), new Float64Array(2)],
-      dEnc: [new Float64Array(2), new Float64Array(hidden), new Float64Array(hidden)],
-      dDec: [new Float64Array(2), new Float64Array(hidden), new Float64Array(hidden)],
+      decActs: actsOf(dec),
+      dEnc: gradsOfActs(enc),
+      dDec: gradsOfActs(dec),
       dTop: new Float64Array(encOut),
       dxh: new Float64Array(2),
-      // Шум репараметризации, срезанные σ и флаг выхода log σ² за пределы.
-      eps: [0, 0],
-      s0: 1,
-      s1: 1,
+      // Шум репараметризации, срезанные σ по измерениям кода и флаг выхода
+      // log σ² за пределы (бит 2j — у μ, бит 2j + 1 — у log σ²).
+      eps: new Float64Array(latent),
+      s: new Float64Array(latent),
       clamped: 0,
       w: 1, // вес восстановления 1/σₓ² текущего шага
       stats: { recon: 0, kl: 0 },
@@ -366,37 +374,36 @@ export function createModel({ kind, hidden, seed = 1 }) {
   };
 }
 
-// Прямой проход одной точки. e0, e1 — шум репараметризации (у VAE), w — вес
+// Прямой проход одной точки. eps — шум репараметризации (у VAE), w — вес
 // восстановления 1/σₓ². Возвращает потерю точки:
 // ½‖x − x̂‖²/σₓ² + β·KL(q(z|x) ‖ N(0, I)).
-function sampleForward(m, x0, x1, e0, e1, w, beta) {
+function sampleForward(m, x0, x1, eps, w, beta) {
   const ea = m.buf.encActs;
   ea[0][0] = x0;
   ea[0][1] = x1;
   forward(m.enc, ea);
-  const out = ea[3];
+  const out = ea[ea.length - 1];
   const da = m.buf.decActs;
+  const buf = m.buf;
+  const d = m.latent;
   let kl = 0;
   if (m.kind === 'vae') {
-    const raw0 = out[2], raw1 = out[3];
-    const lv0 = Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, raw0));
-    const lv1 = Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, raw1));
-    const s0 = Math.exp(0.5 * lv0);
-    const s1 = Math.exp(0.5 * lv1);
-    m.buf.eps[0] = e0;
-    m.buf.eps[1] = e1;
-    m.buf.clamped = (raw0 !== lv0 ? 1 : 0) | (raw1 !== lv1 ? 2 : 0);
-    m.buf.s0 = s0;
-    m.buf.s1 = s1;
-    da[0][0] = out[0] + s0 * e0;
-    da[0][1] = out[1] + s1 * e1;
-    kl = 0.5 * (out[0] * out[0] + out[1] * out[1] + s0 * s0 + s1 * s1 - 2 - lv0 - lv1);
+    buf.clamped = 0;
+    for (let j = 0; j < d; j++) {
+      const mu = out[j];
+      const lv = Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, out[d + j]));
+      const s = Math.exp(0.5 * lv);
+      buf.eps[j] = eps[j];
+      buf.s[j] = s;
+      if (lv !== out[d + j]) buf.clamped |= 1 << (2 * j);
+      da[0][j] = mu + s * eps[j];
+      kl += 0.5 * (mu * mu + s * s - 1 - lv);
+    }
   } else {
-    da[0][0] = out[0];
-    da[0][1] = out[1];
+    for (let j = 0; j < d; j++) da[0][j] = out[j];
   }
   forward(m.dec, da);
-  const xh = da[3];
+  const xh = da[da.length - 1];
   const r0 = xh[0] - x0;
   const r1 = xh[1] - x1;
   const recon = 0.5 * (r0 * r0 + r1 * r1);
@@ -411,23 +418,23 @@ function sampleBackward(m, beta) {
   const { buf } = m;
   const da = buf.decActs;
   const ea = buf.encActs;
-  const out = ea[3];
-  const xh = da[3];
+  const out = ea[ea.length - 1];
+  const xh = da[da.length - 1];
   buf.dxh[0] = buf.w * (xh[0] - ea[0][0]);
   buf.dxh[1] = buf.w * (xh[1] - ea[0][1]);
   backward(m.dec, m.gDec, da, buf.dDec, buf.dxh);
   const dz = buf.dDec[0];
-  if (m.kind === 'vae') {
-    // Репараметризация z = μ + σ⊙ε: dμ = dz, d log σ² = dz·ε·σ/2; плюс KL.
-    const dTop = buf.dTop;
-    const clamped = buf.clamped;
-    dTop[0] = dz[0] + beta * out[0];
-    dTop[1] = dz[1] + beta * out[1];
-    dTop[2] = clamped & 1 ? 0 : dz[0] * buf.eps[0] * 0.5 * buf.s0 + beta * 0.5 * (buf.s0 * buf.s0 - 1);
-    dTop[3] = clamped & 2 ? 0 : dz[1] * buf.eps[1] * 0.5 * buf.s1 + beta * 0.5 * (buf.s1 * buf.s1 - 1);
-  } else {
-    buf.dTop[0] = dz[0];
-    buf.dTop[1] = dz[1];
+  const d = m.latent;
+  const dTop = buf.dTop;
+  for (let j = 0; j < d; j++) {
+    if (m.kind === 'vae') {
+      // Репараметризация z = μ + σ⊙ε: dμ = dz, d log σ² = dz·ε·σ/2; плюс KL.
+      const s = buf.s[j];
+      dTop[j] = dz[j] + beta * out[j];
+      dTop[d + j] = buf.clamped >> (2 * j) & 1 ? 0 : dz[j] * buf.eps[j] * 0.5 * s + beta * 0.5 * (s * s - 1);
+    } else {
+      dTop[j] = dz[j];
+    }
   }
   backward(m.enc, m.gEnc, ea, buf.dEnc, buf.dTop);
 }
@@ -437,7 +444,7 @@ export function batchLoss(m, X, idx, eps, w, beta) {
   let L = 0;
   for (let s = 0; s < idx.length; s++) {
     const i = idx[s];
-    L += sampleForward(m, X[2 * i], X[2 * i + 1], eps[2 * s], eps[2 * s + 1], w, beta);
+    L += sampleForward(m, X[2 * i], X[2 * i + 1], eps.subarray(m.latent * s), w, beta);
   }
   return L / idx.length;
 }
@@ -453,7 +460,7 @@ export function accumulateBatch(m, X, idx, eps, w, beta) {
   let recon = 0, kl = 0;
   for (let s = 0; s < idx.length; s++) {
     const i = idx[s];
-    sampleForward(m, X[2 * i], X[2 * i + 1], eps[2 * s], eps[2 * s + 1], w, beta);
+    sampleForward(m, X[2 * i], X[2 * i + 1], eps.subarray(m.latent * s), w, beta);
     sampleBackward(m, beta);
     recon += m.buf.stats.recon;
     kl += m.buf.stats.kl;
@@ -472,55 +479,56 @@ export function trainBatch(m, X, idx, eps, w, beta, lr) {
 /** Шаг по случайному мини-батчу: batch точек, каждая с возвращением. */
 export function trainStep(m, X, n, { lr, w = 1, beta = 1, batch = 128 }) {
   const idx = new Uint32Array(batch);
-  const eps = new Float64Array(2 * batch);
+  const eps = new Float64Array(m.latent * batch);
   for (let s = 0; s < batch; s++) {
     idx[s] = Math.min(n - 1, Math.floor(m.rng() * n));
-    eps[2 * s] = randn(m.rng);
-    eps[2 * s + 1] = randn(m.rng);
+    for (let j = 0; j < m.latent; j++) eps[m.latent * s + j] = randn(m.rng);
   }
   return trainBatch(m, X, idx, eps, w, beta, lr);
 }
 
-/** Коды всех точек: μ = E(x) и σ (у AE σ = 0). */
+/** Коды всех точек: μ = E(x) и σ (у AE σ = 0); строка i — latent значений. */
 export function encode(m, X, n, out = {}) {
-  const mu = out.mu ?? new Float64Array(2 * n);
-  const sigma = out.sigma ?? new Float64Array(2 * n);
+  const d = m.latent;
+  const mu = out.mu ?? new Float64Array(d * n);
+  const sigma = out.sigma ?? new Float64Array(d * n);
   const ea = m.buf.encActs;
   for (let i = 0; i < n; i++) {
     ea[0][0] = X[2 * i];
     ea[0][1] = X[2 * i + 1];
     forward(m.enc, ea);
-    mu[2 * i] = ea[3][0];
-    mu[2 * i + 1] = ea[3][1];
-    if (m.kind === 'vae') {
-      sigma[2 * i] = Math.exp(0.5 * Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, ea[3][2])));
-      sigma[2 * i + 1] = Math.exp(0.5 * Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, ea[3][3])));
-    } else {
-      sigma[2 * i] = 0;
-      sigma[2 * i + 1] = 0;
+    for (let j = 0; j < d; j++) {
+      const v = ea[ea.length - 1][j];
+      mu[d * i + j] = v;
+      sigma[d * i + j] = m.kind === 'vae' ? Math.exp(0.5 * Math.min(LOG_VAR_MAX, Math.max(LOG_VAR_MIN, ea[ea.length - 1][d + j]))) : 0;
     }
   }
   return { mu, sigma };
 }
 
-/** Образы точек скрытой плоскости: x̂ = D(z). */
+/** Образы точек скрытого пространства: x̂ = D(z); строка i — latent значений. */
 export function decode(m, Z, n, out = new Float64Array(2 * n)) {
   const da = m.buf.decActs;
+  const d = m.latent;
   for (let i = 0; i < n; i++) {
-    da[0][0] = Z[2 * i];
-    da[0][1] = Z[2 * i + 1];
+    for (let j = 0; j < d; j++) da[0][j] = Z[d * i + j];
     forward(m.dec, da);
-    out[2 * i] = da[3][0];
-    out[2 * i + 1] = da[3][1];
+    out[2 * i] = da[da.length - 1][0];
+    out[2 * i + 1] = da[da.length - 1][1];
   }
   return out;
 }
 
-/** KL(q(z|x) ‖ N(0, I)) для одной точки с кодом μ и σ. */
-export function pointKL(mu0, mu1, s0, s1) {
-  if (s0 === 0 && s1 === 0) return 0;
-  return 0.5 * (mu0 * mu0 + s0 * s0 - 1 - 2 * Math.log(s0)) +
-    0.5 * (mu1 * mu1 + s1 * s1 - 1 - 2 * Math.log(s1));
+/** KL(q(z|x) ‖ N(0, I)) для точки i с кодом μ и σ (строки по m.latent). */
+export function pointKL(m, mu, sigma, i) {
+  const d = m.latent;
+  let kl = 0;
+  for (let j = 0; j < d; j++) {
+    const s = sigma[d * i + j];
+    if (s === 0) continue;
+    kl += 0.5 * (mu[d * i + j] ** 2 + s * s - 1 - 2 * Math.log(s));
+  }
+  return kl;
 }
 
 /**
@@ -535,10 +543,10 @@ export function evaluate(m, X, n, { w = 1, beta = 1 } = {}) {
     const d0 = xh[2 * i] - X[2 * i];
     const d1 = xh[2 * i + 1] - X[2 * i + 1];
     mse += d0 * d0 + d1 * d1;
-    kl += pointKL(mu[2 * i], mu[2 * i + 1], sigma[2 * i], sigma[2 * i + 1]);
-    sigmaSum += sigma[2 * i] + sigma[2 * i + 1];
+    kl += pointKL(m, mu, sigma, i);
+    for (let j = 0; j < m.latent; j++) sigmaSum += sigma[m.latent * i + j];
   }
   mse /= n;
   kl /= n;
-  return { mse, kl, loss: w * 0.5 * mse + beta * kl, sigma: sigmaSum / (2 * n) };
+  return { mse, kl, loss: w * 0.5 * mse + beta * kl, sigma: sigmaSum / (m.latent * n) };
 }

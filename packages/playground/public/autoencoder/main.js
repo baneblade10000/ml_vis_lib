@@ -8,9 +8,11 @@ import {
   densityGrid, massLevels, mixtureDensity,
   createModel, trainStep, encode, decode, evaluate, pointKL,
 } from './model.js';
+import { createScene, drawSceneFrame, drawSphere, drawEllipsoid } from './scene.js';
 import { token, tokenRgb, rgba, font } from './palette.js';
 import {
-  createPlane, drawBackground, drawGrid, drawHeat, drawContours, drawCircle,
+  createPlane, createLine, drawLineFrame, drawDensityLine,
+  drawBackground, drawGrid, drawHeat, drawContours, drawCircle,
   drawEllipse, drawArrow, drawDot, drawRing, drawDiamond, drawLabel, clipToPlane, DASH,
 } from './plane.js';
 
@@ -21,6 +23,7 @@ const $ = id => document.getElementById(id);
 const RANGE = 4;               // обе плоскости — [−4, 4]², в одном масштабе
 const DATA_GRID = 192;         // сетка плотности p(x): карта и изолинии
 const LATENT_GRID = 88;        // сетка плотности кодов
+const LINE_GRID = 256;        // сетка плотности кодов на прямой
 const HEAT_POINTS = 224;       // сколько точек участвует в плотности кодов
 const MASS_FRACTIONS = [0.5, 0.9, 0.99];
 const HIT_SAMPLES = 300;       // сэмплов априора в доле попаданий
@@ -34,6 +37,10 @@ const KDE_BANDWIDTH = { ae: 0.15, vae: 0.05 };
 // Плотность стандартной нормальной на плоскости там, где кончаются 99% и 50%
 // массы: от неё отсчитывается оттенок карты кодов.
 const PRIOR_LEVELS = { lo: 0.01 / (2 * Math.PI), hi: 0.5 / (2 * Math.PI) };
+// Вершина стандартной нормальной на прямой: её высота — масштаб обеих кривых.
+const PRIOR_PEAK = 1 / Math.sqrt(2 * Math.PI);
+const LATENT_SUP = { 1: '¹', 2: '²', 3: '³' };
+const LINE_LANES = 8;         // дорожек под осью: на них разложены коды
 
 const SHAPES = {
   blobs: {
@@ -70,6 +77,15 @@ const state = {
 
 const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d).replace('-', '−') : '—');
 const fmtPair = (a, b, d = 2) => `(${fmt(a, d)}, ${fmt(b, d)})`;
+/** Координаты dim-мерного вектора: строка i массива coords (dim значений на точку). */
+const fmtVec = (coords, i, dim) => `(${Array.from(coords.subarray(i * dim, (i + 1) * dim), v => fmt(v)).join(', ')})`;
+const row = (coords, i, dim) => Array.from(coords.subarray(i * dim, (i + 1) * dim));
+/** Единичное направление, вдоль которого расходятся подписи 1σ, 2σ, 3σ выбранного эллипсоида. */
+const SIGMA_DIR = (() => {
+  const v = [0.6, 0.6, 0.53];
+  const n = Math.hypot(...v);
+  return v.map(x => x / n);
+})();
 // Пока модель не построена, наведение на скрытую плоскость ищет точку в пустоте.
 const NO_CODES = new Float64Array(0);
 
@@ -109,14 +125,39 @@ const LEGEND_DATA = `
     <span class="item"><i class="sw sw-line"></i>50% · 90% · 99% массы p(x)</span>
   </div>`;
 
-const LEGEND_LATENT = isVae => `
+const LEGEND_LATENT = (isVae, k) => `
   <div class="legend">
     <span class="item"><i class="sw sw-dot"></i>код z</span>
     <span class="item"><i class="sw sw-dash"></i>априор N(0, I): 1σ, 2σ, 3σ</span>
     ${isVae ? '<span class="item"><i class="sw sw-ring sw-q"></i>q(z|x), 1σ</span>' : ''}
     <span class="item"><i class="sw sw-diamond"></i>сэмпл из априора</span>
-    <span class="item"><i class="sw sw-fill"></i>плотность кодов</span>
+    <span class="item" id="${k}-legendHeat"><i class="sw sw-fill"></i>плотность кодов</span>
   </div>`;
+
+/** Подписи, зависящие от размерности кода; вызывается после смены параметра. */
+function renderLatentTexts(wb) {
+  const dim = wb.params.latent;
+  const vae = wb.kind === 'vae';
+  wb.els.latentTitle.textContent = `Скрытое пространство z ∈ ℝ${LATENT_SUP[dim]}`;
+  // В ℝ³ карты плотности нет: сцена показывает только точки, сферы и эллипсоиды.
+  wb.els.legendHeat.style.display = dim === 3 ? 'none' : '';
+  wb.els.btnView.hidden = dim !== 3;
+  wb.planeLatent.canvas.classList.toggle('scene', dim === 3);
+  const click = 'Клик по пустому месту декодирует произвольное z.';
+  wb.els.latentHint.textContent = dim === 3
+    ? (vae
+        ? 'Тонкие эллипсоиды — q(z|x) всех точек (1σ); у выбранной — 1σ, 2σ и 3σ. Плотность кодов в ℝ³ не рисуется.'
+        : 'Код каждой точки — точка; распределение кодов никак не связано с априором N(0, I). Плотность кодов в ℝ³ не рисуется.')
+      + ' Вращайте сцену мышью, колесо — масштаб. Клик по пустому месту декодирует произвольное z: оно берётся из плоскости через нуль, параллельной экрану.'
+    : dim === 1
+      ? (vae
+          ? 'Отрезки под осью — интервалы μ(x) ± σ(x); у выбранной — 1σ, 2σ и 3σ. Пунктир — плотность априора, заливка — плотность кодов.'
+          : 'Код каждой точки — точка на дорожках под осью; распределение кодов никак не связано с априором N(0, I). Пунктир — плотность априора, заливка — плотность кодов.')
+        + ' ' + click
+      : (vae
+          ? 'Тонкие эллипсы — q(z|x) всех точек (1σ); у выбранной — 1σ, 2σ и 3σ. ' + click
+          : 'Код каждой точки — точка; распределение кодов никак не связано с априором N(0, I). ' + click);
+}
 
 function buildWorkbench(wb) {
   const k = wb.kind;
@@ -128,8 +169,16 @@ function buildWorkbench(wb) {
       <h2>Модель и обучение</h2>
       <p class="arch" id="${k}-arch"></p>
       <div class="param-group">
+        <span class="label">Размерность кода z</span>
+        ${selectHtml(`${k}-latent`, [1, 2, 3], p.latent)}
+      </div>
+      <div class="param-group">
+        <span class="label">Скрытых слоёв (у каждого из E и D)</span>
+        ${selectHtml(`${k}-depth`, [2, 3, 4], p.depth)}
+      </div>
+      <div class="param-group">
         <span class="label">Нейронов в скрытых слоях</span>
-        ${selectHtml(`${k}-hidden`, [16, 32, 64], p.hidden)}
+        ${selectHtml(`${k}-hidden`, [16, 32, 64, 128], p.hidden)}
       </div>
       <div class="param-group">
         <span class="label">Скорость обучения</span>
@@ -170,6 +219,7 @@ function buildWorkbench(wb) {
       ${vae ? `<label class="check"><input type="checkbox" id="${k}-layEllipses" checked> Эллипсы q(z|x)</label>` : ''}
       <label class="check"><input type="checkbox" id="${k}-layGrid"> Сетка декодера (образ сетки z)</label>
       <label class="check"><input type="checkbox" id="${k}-layHeat" checked> Плотности</label>
+      <button class="btn wide" id="${k}-btnView" hidden>↺ Сброс вида</button>
     </div>
   </div>
 
@@ -185,15 +235,13 @@ function buildWorkbench(wb) {
     </div>
 
     <div class="card">
-      <div class="plot-title">
-        <span>Скрытое пространство z ∈ ℝ²</span>
+      <div class="plot-title latent-title">
+        <span id="${k}-latentTitle"></span>
         <span class="badge" id="${k}-badgeLatent">${vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)'}</span>
       </div>
       <canvas id="${k}-cvLatent" class="plane"></canvas>
-      ${LEGEND_LATENT(vae)}
-      <p class="hint">${vae
-        ? 'Тонкие эллипсы — q(z|x) всех точек (1σ); у выбранной — 1σ, 2σ и 3σ. Клик по пустому месту декодирует произвольное z.'
-        : 'Код каждой точки — точка; распределение кодов никак не связано с априором N(0, I). Клик по пустому месту декодирует произвольное z.'}</p>
+      ${LEGEND_LATENT(vae, k)}
+      <p class="hint" id="${k}-latentHint"></p>
     </div>
 
     <div class="side">
@@ -216,28 +264,37 @@ function buildWorkbench(wb) {
   </div>`;
 
   wb.els = {};
-  for (const id of ['arch', 'status', 'badgeData', 'badgeLatent', 'stats', 'point']) {
+  for (const id of ['arch', 'status', 'badgeData', 'badgeLatent', 'stats', 'point', 'latentTitle', 'latentHint', 'legendHeat', 'btnView']) {
     wb.els[id] = $(`${k}-${id}`);
   }
   wb.planeData = createPlane($(`${k}-cvData`), { r: RANGE, axisLabels: ['x₁', 'x₂'] });
   wb.planeLatent = createPlane($(`${k}-cvLatent`), { r: RANGE, axisLabels: ['z₁', 'z₂'] });
+  // Та же плоскость [−4, 4]³ на том же холсте — для кода размерности 3,
+  // и прямая [−4, 4] — для размерности 1.
+  wb.sceneLatent = createScene($(`${k}-cvLatent`), { r: RANGE });
+  wb.lineLatent = createLine($(`${k}-cvLatent`), { r: RANGE });
   wb.els.cvLoss = $(`${k}-cvLoss`);
+  renderLatentTexts(wb);
 }
 
 function renderArch(wb) {
   const h = wb.params.hidden;
-  const hidden = `<span class="arrow">→</span><b>${h}</b><span class="arrow">→</span><b>${h}</b>`;
-  const code = wb.kind === 'vae' ? 'μ(x), σ(x)' : 'z = E(x)';
+  const d = wb.params.depth;
+  // Два слоя — двумя плашками; больше — одной «128 × 4», чтобы строка не разъезжалась.
+  const pill = text => `<span class="arrow">→</span><b>${text}</b>`;
+  const hidden = d === 2 ? pill(h) + pill(h) : pill(`${h} × ${d}`);
+  const z = `z ∈ ℝ${LATENT_SUP[wb.params.latent]}`;
+  const code = wb.kind === 'vae' ? 'μ(x), σ(x)' : z;
   wb.els.arch.innerHTML =
     `<span class="arch-row"><span class="arch-name">E:</span><span>x ∈ ℝ²</span>${hidden}<span class="arrow">→</span><span>${code}</span></span>` +
-    `<span class="arch-row"><span class="arch-name">D:</span><span>z ∈ ℝ²</span>${hidden}<span class="arrow">→</span><span>x̂ = D(z)</span></span>`;
+    `<span class="arch-row"><span class="arch-name">D:</span><span>${z}</span>${hidden}<span class="arrow">→</span><span>x̂ = D(z)</span></span>`;
 }
 
 function createWorkbench(kind, host) {
   const wb = {
     kind,
     host,
-    params: { hidden: 32, lr: 0.01, sigmaX: 0.3, beta: 1 },
+    params: { latent: 2, depth: 2, hidden: 32, lr: 0.01, sigmaX: 0.3, beta: 1 },
     nSamples: 40,
     layers: { recon: true, ellipses: true, grid: false, heat: true },
     model: null,
@@ -252,6 +309,7 @@ function createWorkbench(kind, host) {
     hoverProbe: null,   // z под курсором
     view: null,
     latentGrid: new Float64Array(LATENT_GRID * LATENT_GRID),
+    latentLine: new Float64Array(LINE_GRID),
     stats: null,
     heatDirty: true,
     heatTime: 0,
@@ -275,6 +333,8 @@ function resetModel(wb) {
   wb.model = createModel({
     kind: wb.kind,
     hidden: wb.params.hidden,
+    depth: wb.params.depth,
+    latent: wb.params.latent,
     seed: (state.seed * 2 + (wb.kind === 'vae' ? 1 : 0)) >>> 0,
   });
   wb.maxSteps = FIRST_RUN_STEPS;
@@ -283,7 +343,7 @@ function resetModel(wb) {
   wb.running = true;
   wb.probe = null;
   wb.hoverProbe = null;
-  wb.hitSamples = samplePrior(HIT_SAMPLES, mulberry32(state.seed ^ 0x5bd1e995));
+  wb.hitSamples = samplePrior(HIT_SAMPLES, mulberry32(state.seed ^ 0x5bd1e995), wb.params.latent);
   resample(wb);
   wb.view = null;
   wb.stats = null;
@@ -295,7 +355,7 @@ function resetModel(wb) {
 
 /** Новые сэмплы из априора N(0, I) — показываются на обеих плоскостях. */
 function resample(wb) {
-  wb.samples = samplePrior(wb.nSamples, mulberry32(Math.floor(Math.random() * 2 ** 31)));
+  wb.samples = samplePrior(wb.nSamples, mulberry32(Math.floor(Math.random() * 2 ** 31)), wb.params.latent);
   wb.dirty = true;
 }
 
@@ -322,10 +382,13 @@ function bindWorkbench(wb) {
   const onParam = key => {
     $(`${k}-${key}`).addEventListener('change', e => {
       wb.params[key] = Number(e.target.value);
-      if (key === 'hidden') renderArch(wb);
+      if (key === 'hidden' || key === 'depth' || key === 'latent') renderArch(wb);
+      if (key === 'latent') renderLatentTexts(wb);
       resetModel(wb);
     });
   };
+  onParam('latent');
+  onParam('depth');
   onParam('hidden');
   onParam('lr');
   if (wb.kind === 'vae') {
@@ -360,8 +423,14 @@ function bindWorkbench(wb) {
   if (wb.kind === 'vae') layer('layEllipses', 'ellipses');
   layer('layGrid', 'grid');
   layer('layHeat', 'heat');
+  $(`${k}-btnView`).addEventListener('click', () => {
+    wb.sceneLatent.reset();
+    wb.dirty = true;
+  });
+  const is3d = () => wb.params.latent === 3;
   bindPlane(wb, wb.planeData, 'data');
-  bindPlane(wb, wb.planeLatent, 'latent');
+  bindPlane(wb, wb.planeLatent, 'latent', () => wb.params.latent !== 3);
+  bindScene(wb, is3d);
 }
 
 /* ---------- Обучение ---------- */
@@ -447,6 +516,35 @@ function computeLatentHeat(wb) {
   }
 }
 
+/** Плотность кодов на прямой: смесь q(z|x) по точкам выборки. */
+function computeLatentLine(wb) {
+  const n = LINE_GRID;
+  const vals = wb.latentLine;
+  const { mu, sigma } = wb.view;
+  const count = state.n;
+  const stride = Math.max(1, Math.ceil(count / HEAT_POINTS));
+  const band = KDE_BANDWIDTH[wb.kind] ** 2;
+  const used = Math.ceil(count / stride);
+  const amp = new Float64Array(used);
+  const inv = new Float64Array(used);
+  const cx = new Float64Array(used);
+  for (let j = 0, i = 0; i < count; i += stride, j++) {
+    const v = (sigma[i] || 0) ** 2 + band;
+    amp[j] = 1 / Math.sqrt(2 * Math.PI * v);
+    inv[j] = 1 / (2 * v);
+    cx[j] = mu[i];
+  }
+  for (let ix = 0; ix < n; ix++) {
+    const x = -RANGE + 2 * RANGE * ix / (n - 1);
+    let p = 0;
+    for (let j = 0; j < used; j++) {
+      const dx = x - cx[j];
+      p += amp[j] * Math.exp(-inv[j] * dx * dx);
+    }
+    vals[ix] = p / used;
+  }
+}
+
 function refreshStats(wb) {
   const p = wb.params;
   const w = reconWeight(wb);
@@ -467,23 +565,45 @@ function highlighted() {
   return state.hover >= 0 ? state.hover : state.selected;
 }
 
-/** Образ сетки скрытой плоскости [−3, 3]² под декодером — на плоскости данных. */
+/** Образ сетки [−3, 3]² в плоскости z₁z₂ (при d = 3 — сечение z₃ = 0) под декодером — на плоскости данных. */
 function drawDecoderGrid(wb, pl) {
   const { ctx } = pl;
   const G = 3;
   const STEPS = 48;
   const m = STEPS + 1;
-  const Z = new Float64Array(2 * m);
+  const d = wb.model.latent;
+  const Z = new Float64Array(d * m);
   const X = new Float64Array(2 * m);
   clipToPlane(pl);
-  ctx.strokeStyle = rgba(tokenRgb('--nn-accent'), 0.45);
+  const stroke = rgba(tokenRgb('--nn-accent'), 0.45);
   ctx.lineWidth = 1;
+  if (d === 1) {
+    // Кривая D(z), z ∈ [−3, 3]; точки на ней — целые z.
+    for (let i = 0; i < m; i++) Z[i] = -G + 2 * G * i / STEPS;
+    decode(wb.model, Z, m, X);
+    ctx.strokeStyle = stroke;
+    ctx.beginPath();
+    for (let i = 0; i < m; i++) {
+      const [qx, qy] = pl.px(X[2 * i], X[2 * i + 1]);
+      if (i === 0) ctx.moveTo(qx, qy);
+      else ctx.lineTo(qx, qy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let g = -G; g <= G; g++) {
+      const [qx, qy] = pl.px(X[2 * (g + G) * STEPS / (2 * G)], X[2 * (g + G) * STEPS / (2 * G) + 1]);
+      drawDot(pl, qx, qy, 2.5, token('--nn-accent'));
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.strokeStyle = stroke;
   ctx.beginPath();
   for (let g = -G; g <= G; g++) {
     for (let i = 0; i <= STEPS; i++) {
       const t = -G + 2 * G * i / STEPS;
-      Z[2 * i] = g;
-      Z[2 * i + 1] = t;
+      Z[d * i] = g;
+      Z[d * i + 1] = t;
     }
     decode(wb.model, Z, m, X);
     for (let i = 0; i < m; i++) {
@@ -492,8 +612,8 @@ function drawDecoderGrid(wb, pl) {
       else ctx.lineTo(qx, qy);
     }
     for (let i = 0; i <= STEPS; i++) {
-      Z[2 * i + 1] = g;
-      Z[2 * i] = -G + 2 * G * i / STEPS;
+      Z[d * i + 1] = g;
+      Z[d * i] = -G + 2 * G * i / STEPS;
     }
     decode(wb.model, Z, m, X);
     for (let i = 0; i < m; i++) {
@@ -510,20 +630,33 @@ function drawDecoderGrid(wb, pl) {
 function drawSamples(wb, pl, coords, stroke) {
   const s = wb.nSamples;
   const size = pl.size;
+  const d = wb.model.latent;
   for (let i = 0; i < s; i++) {
-    const [qx, qy] = pl.px(coords[2 * i], coords[2 * i + 1]);
+    const [qx, qy] = d === 1 ? [pl.px(coords[i])[0], pl.axis - 8] : project(pl, coords, i, d);
     if (qx < -8 || qy < -8 || qx > size + 8 || qy > size + 8) continue;
     drawDiamond(pl, qx, qy, 4.5, token('--nn-green'), stroke);
   }
 }
 
+/** Строка i массива coords (d значений на точку) → CSS-пиксели плоскости или сцены. */
+function project(pl, coords, i, d, lane = null) {
+  if (d === 1) return pl.px(coords[i], lane);
+  return d === 2
+    ? pl.px(coords[2 * i], coords[2 * i + 1])
+    : pl.px(coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]);
+}
+
 function drawProbe(wb, pl, coords, badge, label) {
   const probe = wb.hoverProbe ?? wb.probe;
   if (!probe) return false;
-  const [qx, qy] = pl.px(coords[0], coords[1]);
+  const [qx, qy] = project(pl, probe, 0, probe.length);
   drawRing(pl, qx, qy, 5.5, token('--nn-accent-hover'), 1.8);
   drawDot(pl, qx, qy, 1.5, token('--nn-accent-hover'));
-  if (badge) wb.els.badgeLatent.textContent = `${label} = ${fmtPair(probe[0], probe[1])}, D(z) = ${fmtPair(wb.view.probeX[0], wb.view.probeX[1])}`;
+  if (badge) {
+    // Зонд плоскости — массив [x, y] из plane.world(), сцены — Float64Array.
+    const z = probe.length === 2 ? fmtPair(probe[0], probe[1]) : fmtVec(probe, 0, probe.length);
+    wb.els.badgeLatent.textContent = `${label} = ${z}, D(z) = ${fmtPair(wb.view.probeX[0], wb.view.probeX[1])}`;
+  }
   return true;
 }
 
@@ -633,6 +766,164 @@ function drawLatentPlane(wb) {
     drawDot(pl, qx, qy, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
   }
   if (!drawProbe(wb, pl, wb.hoverProbe ?? wb.probe, true, 'z')) {
+    wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
+  }
+}
+
+/** Отрезок [mu − k·sigma, mu + k·sigma] на дорожке lane. */
+function drawInterval(line, mu, sigma, k, lane, { color, alpha = 1, width = 1, dash = null }) {
+  const { ctx } = line;
+  const [ax] = line.px(mu - k * sigma, lane);
+  const [bx] = line.px(mu + k * sigma, lane);
+  const y = Math.round(line.px(mu, lane)[1]) + 0.5;
+  ctx.save();
+  ctx.strokeStyle = rgba(color, alpha);
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash ?? []);
+  ctx.beginPath();
+  ctx.moveTo(ax, y);
+  ctx.lineTo(bx, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Скрытое пространство ℝ¹: прямая z₁, плотности априора и кодов, коды и сэмплы. */
+function drawLatentLine(wb) {
+  const ln = wb.lineLatent;
+  ln.fit();
+  const v = wb.view;
+  const n = state.n;
+  const hl = highlighted();
+  const vae = wb.kind === 'vae';
+  const accent = tokenRgb('--nn-accent');
+  const { ctx } = ln;
+  drawBackground(ln);
+  // Априор N(0, 1): пунктирная кривая и интервалы ±1σ, ±2σ, ±3σ.
+  const prior = new Float64Array(LINE_GRID);
+  for (let i = 0; i < LINE_GRID; i++) {
+    const z = -RANGE + 2 * RANGE * i / (LINE_GRID - 1);
+    prior[i] = PRIOR_PEAK * Math.exp(-0.5 * z * z);
+  }
+  // Обе кривые — в одном масштабе, по большей из двух вершин: у VAE плотность
+  // кодов бывает выше пика априора, и иначе она обрезалась бы плоскими верхами.
+  const showHeat = wb.layers.heat;
+  let peak = PRIOR_PEAK;
+  if (showHeat) {
+    for (let i = 0; i < LINE_GRID; i++) peak = Math.max(peak, wb.latentLine[i]);
+  }
+  if (showHeat) {
+    drawDensityLine(ln, wb.latentLine, LINE_GRID, peak, { color: tokenRgb('--scale-negative'), alpha: 0.38, fill: true });
+  }
+  drawDensityLine(ln, prior, LINE_GRID, peak, { color: accent, alpha: 0.8, dash: DASH });
+  drawLineFrame(ln);
+
+  // Коды разложены по дорожкам под осью; у VAE на дорожке — интервал μ ± σ.
+  const dot = rgba(tokenRgb('--nn-text'), 0.5);
+  const stride = Math.max(1, Math.ceil(n / ELLIPSE_POINTS));
+  for (let i = 0; i < n; i++) {
+    if (i === hl) continue;
+    const lane = i % LINE_LANES;
+    if (vae && wb.layers.ellipses && i % stride === 0) {
+      drawInterval(ln, v.mu[i], v.sigma[i], 1, lane, { color: accent, alpha: 0.18 });
+    }
+    const [qx, qy] = ln.px(v.mu[i], lane);
+    drawDot(ln, qx, qy, 1.6, dot);
+  }
+  drawSamples(wb, ln, wb.samples, token('--nn-surface'));
+
+  if (hl >= 0) {
+    const ink = tokenRgb('--nn-yellow-ink');
+    // Выбранная точка — на своей дорожке; 2σ и 3σ — дорожками выше.
+    const lane = Math.max(2, hl % LINE_LANES);
+    if (vae) {
+      drawInterval(ln, v.mu[hl], v.sigma[hl], 1, lane, { color: ink, width: 1.8 });
+      drawInterval(ln, v.mu[hl], v.sigma[hl], 2, lane - 1, { color: ink, width: 1.3, dash: DASH });
+      drawInterval(ln, v.mu[hl], v.sigma[hl], 3, lane - 2, { color: ink, width: 1, dash: DASH });
+      for (let k = 1; k <= 3; k++) {
+        const [qx, qy] = ln.px(v.mu[hl] + k * v.sigma[hl], lane - k + 1);
+        drawLabel(ln, `${k}σ`, qx + 3, qy, { color: token('--nn-yellow-ink'), align: 'left' });
+      }
+    }
+    const [qx, qy] = ln.px(v.mu[hl], lane);
+    drawDot(ln, qx, qy, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
+  }
+  if (!drawProbe(wb, ln, wb.hoverProbe ?? wb.probe, true, 'z')) {
+    wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
+  }
+}
+
+/** Скрытое пространство ℝ³: сферы априора, коды, эллипсоиды q(z|x) и сэмплы. */
+function drawLatentScene(wb) {
+  const sc = wb.sceneLatent;
+  sc.fit();
+  const v = wb.view;
+  const n = state.n;
+  const hl = highlighted();
+  const vae = wb.kind === 'vae';
+  const accent = tokenRgb('--nn-accent');
+  drawBackground(sc);
+  drawSceneFrame(sc);
+  // Априор N(0, I₃): сферы 1σ, 2σ, 3σ; в ортографической проекции — окружности.
+  for (let s = 1; s <= 3; s++) {
+    drawSphere(sc, s, { color: accent, alpha: 0.8, width: 1.2, dash: DASH });
+  }
+  // Подписи сфер — по диагонали влево-вверх: там нет ни одной оси.
+  const c = sc.size / 2;
+  for (let s = 1; s <= 3; s++) {
+    const q = s * sc.k / Math.SQRT2;
+    drawLabel(sc, `${s}σ`, c - q - 3, c - q - 3, { color: token('--nn-accent'), align: 'right', baseline: 'bottom' });
+  }
+
+  // Всё, у чего есть глубина, рисуется по порядку: дальнее раньше ближнего.
+  const items = [];
+  const add = (depth, draw) => items.push({ depth, draw });
+  const at = i => sc.px(v.mu[3 * i], v.mu[3 * i + 1], v.mu[3 * i + 2]);
+  if (vae && wb.layers.ellipses) {
+    const stride = Math.max(1, Math.ceil(n / ELLIPSE_POINTS));
+    for (let i = 0; i < n; i += stride) {
+      if (i === hl) continue;
+      const center = row(v.mu, i, 3);
+      const sigma = row(v.sigma, i, 3);
+      const [, , depth] = at(i);
+      add(depth, () => drawEllipsoid(sc, center, sigma, { color: accent, alpha: 0.18, width: 1 }));
+    }
+  }
+  const dot = rgba(tokenRgb('--nn-text'), 0.5);
+  for (let i = 0; i < n; i++) {
+    if (i === hl) continue;
+    const [px, py, depth] = at(i);
+    add(depth, () => drawDot(sc, px, py, 2, dot));
+  }
+  const s = wb.nSamples;
+  const size = sc.size;
+  for (let i = 0; i < s; i++) {
+    const [px, py, depth] = project(sc, wb.samples, i, 3);
+    add(depth, () => {
+      if (px < -8 || py < -8 || px > size + 8 || py > size + 8) return;
+      drawDiamond(sc, px, py, 4.5, token('--nn-green'), token('--nn-surface'));
+    });
+  }
+  items.sort((a, b) => a.depth - b.depth);
+  for (const it of items) it.draw();
+
+  if (hl >= 0) {
+    const ink = tokenRgb('--nn-yellow-ink');
+    const center = row(v.mu, hl, 3);
+    const semi = k => row(v.sigma, hl, 3).map(sig => k * sig);
+    if (vae) {
+      drawEllipsoid(sc, center, semi(1), { color: ink, width: 1.8, fill: rgba(tokenRgb('--nn-yellow'), 0.35) });
+      drawEllipsoid(sc, center, semi(2), { color: ink, width: 1.3, dash: DASH });
+      drawEllipsoid(sc, center, semi(3), { color: ink, width: 1, dash: DASH });
+      // Подписи расходятся вдоль одного направления, чтобы не накладываться при малых σ.
+      for (let k = 1; k <= 3; k++) {
+        const [px, py] = sc.px(...center.map((c, j) => c + k * v.sigma[3 * hl + j] * SIGMA_DIR[j]));
+        drawLabel(sc, `${k}σ`, px + 3, py, { color: token('--nn-yellow-ink'), align: 'left' });
+      }
+    }
+    const [px, py] = at(hl);
+    drawDot(sc, px, py, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
+  }
+  if (!drawProbe(wb, sc, wb.hoverProbe ?? wb.probe, true, 'z')) {
     wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
   }
 }
@@ -798,18 +1089,17 @@ function renderPoint(wb) {
     return;
   }
   const X = state.X;
-  const mu0 = v.mu[2 * hl];
-  const mu1 = v.mu[2 * hl + 1];
+  const d = wb.model.latent;
   const dist = Math.hypot(v.xh[2 * hl] - X[2 * hl], v.xh[2 * hl + 1] - X[2 * hl + 1]);
   const rows = [
     ['x', fmtPair(X[2 * hl], X[2 * hl + 1])],
-    [vae ? 'μ(x)' : 'z = E(x)', fmtPair(mu0, mu1)],
+    [vae ? 'μ(x)' : 'z = E(x)', fmtVec(v.mu, hl, d)],
   ];
-  if (vae) rows.push(['σ(x)', fmtPair(v.sigma[2 * hl], v.sigma[2 * hl + 1])]);
+  if (vae) rows.push(['σ(x)', fmtVec(v.sigma, hl, d)]);
   rows.push(['x̂ = D(z)', fmtPair(v.xh[2 * hl], v.xh[2 * hl + 1])]);
   rows.push(['‖x − x̂‖', fmt(dist, 3)]);
   if (vae) {
-    rows.push(['KL(q(z|x) ‖ N(0, I))', `${fmt(pointKL(mu0, mu1, v.sigma[2 * hl], v.sigma[2 * hl + 1]), 2)} нат`]);
+    rows.push(['KL(q(z|x) ‖ N(0, I))', `${fmt(pointKL(wb.model, v.mu, v.sigma, hl), 2)} нат`]);
   }
   wb.els.point.innerHTML = rows.map(([k, v]) => `<div class="stat-row"><span>${k}</span><b>${v}</b></div>`).join('');
 }
@@ -817,8 +1107,9 @@ function renderPoint(wb) {
 function renderWorkbench(wb) {
   refreshView(wb);
   const t = performance.now();
-  if (wb.heatDirty || (wb.running && t - wb.heatTime > 150)) {
-    computeLatentHeat(wb);
+  if (wb.params.latent !== 3 && (wb.heatDirty || (wb.running && t - wb.heatTime > 150))) {
+    if (wb.params.latent === 1) computeLatentLine(wb);
+    else computeLatentHeat(wb);
     wb.heatDirty = false;
     wb.heatTime = t;
   }
@@ -828,7 +1119,9 @@ function renderWorkbench(wb) {
     wb.statsTime = t;
   }
   drawDataPlane(wb);
-  drawLatentPlane(wb);
+  if (wb.params.latent === 3) drawLatentScene(wb);
+  else if (wb.params.latent === 1) drawLatentLine(wb);
+  else drawLatentPlane(wb);
   drawLossChart(wb);
   renderPoint(wb);
   wb.els.status.textContent = statusText(wb);
@@ -836,51 +1129,58 @@ function renderWorkbench(wb) {
 
 /* ---------- Взаимодействие с плоскостями ---------- */
 
-/** Индекс ближайшей к курсору точки массива coords (2n) или −1, если дальше maxPx. */
-function nearestIndex(plane, coords, n, px, py, maxPx) {
+/** Индекс ближайшей к курсору точки массива coords (d значений на точку) или −1, если дальше maxPx. */
+function nearestIndex(plane, coords, n, px, py, maxPx, dim = 2) {
   let best = -1;
   let bestD = maxPx * maxPx;
   for (let i = 0; i < n; i++) {
-    const [qx, qy] = plane.px(coords[2 * i], coords[2 * i + 1]);
-    const d = (qx - px) ** 2 + (qy - py) ** 2;
-    if (d < bestD) {
-      bestD = d;
+    const [qx, qy] = project(plane, coords, i, dim, i % LINE_LANES);
+    const dist2 = (qx - px) ** 2 + (qy - py) ** 2;
+    if (dist2 < bestD) {
+      bestD = dist2;
       best = i;
     }
   }
   return best;
 }
 
-function bindPlane(wb, plane, which) {
+function bindPlane(wb, plane, which, enabled = () => true) {
   const cv = plane.canvas;
+  // На скрытой прямой (размерность 1) точки разложены по дорожкам: их позиции
+  // и обратное преобразование знает только прямая, а не плоскость.
+  const latentView = () => (wb.params.latent === 1 ? wb.lineLatent : plane);
   const pick = e => {
     const rect = cv.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
     const idx = which === 'data'
       ? nearestIndex(plane, state.X, state.n, px, py, 12)
-      : nearestIndex(plane, wb.view ? wb.view.mu : NO_CODES, state.n, px, py, 10);
+      : nearestIndex(wb.params.latent === 1 ? wb.lineLatent : plane, wb.view ? wb.view.mu : NO_CODES, state.n, px, py, 10, wb.params.latent);
     return { px, py, idx };
   };
   cv.addEventListener('pointermove', e => {
+    if (!enabled()) return;
     const { px, py, idx } = pick(e);
-    if (which === 'latent') wb.hoverProbe = idx < 0 ? plane.world(px, py) : null;
+    if (which === 'latent') wb.hoverProbe = idx < 0 ? latentView().world(px, py) : null;
     state.hover = idx;
     wb.dirty = true;
   });
   cv.addEventListener('pointerleave', () => {
+    if (!enabled()) return;
     state.hover = -1;
     wb.hoverProbe = null;
     wb.dirty = true;
   });
   cv.addEventListener('click', e => {
+    if (!enabled()) return;
     const { px, py, idx } = pick(e);
     if (idx >= 0) {
       state.selected = idx;
     } else if (which === 'latent') {
-      const z = plane.world(px, py);
-      const [qx, qy] = plane.px(z[0], z[1]);
-      const [ox, oy] = wb.probe ? plane.px(wb.probe[0], wb.probe[1]) : [-100, -100];
+      const view = latentView();
+      const z = view.world(px, py);
+      const [qx, qy] = view.px(z[0], z[1]);
+      const [ox, oy] = wb.probe ? view.px(wb.probe[0], wb.probe[1]) : [-100, -100];
       // Повторный клик по закреплённому зонду снимает его.
       wb.probe = (qx - ox) ** 2 + (qy - oy) ** 2 < 64 ? null : z;
     } else {
@@ -888,6 +1188,84 @@ function bindPlane(wb, plane, which) {
     }
     wb.dirty = true;
   });
+}
+
+/** Скрытое пространство ℝ³: перетаскивание вращает камеру, колесо — масштаб. */
+function bindScene(wb, enabled) {
+  const sc = wb.sceneLatent;
+  const cv = sc.canvas;
+  let drag = null;         // { x, y, moved } — текущее перетаскивание
+  let dragged = false;     // закончили перетаскиванием: клик не выбирать
+  const local = e => {
+    const rect = cv.getBoundingClientRect();
+    return { px: e.clientX - rect.left, py: e.clientY - rect.top };
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (!enabled()) return;
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+    dragged = false;
+    cv.setPointerCapture(e.pointerId);
+    cv.classList.add('dragging');
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!enabled()) return;
+    if (drag) {
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (drag.moved || Math.hypot(dx, dy) > 3) {
+        drag.moved = true;
+        sc.rotate(dx, dy);
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+      }
+      state.hover = -1;
+      wb.hoverProbe = null;
+      wb.dirty = true;
+      return;
+    }
+    const { px, py } = local(e);
+    const idx = nearestIndex(sc, wb.view ? wb.view.mu : NO_CODES, state.n, px, py, 10, 3);
+    wb.hoverProbe = idx < 0 ? sc.world(px, py) : null;
+    state.hover = idx;
+    wb.dirty = true;
+  });
+  const release = () => {
+    if (!drag) return;
+    dragged = drag.moved;
+    drag = null;
+    cv.classList.remove('dragging');
+  };
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('pointerleave', () => {
+    if (!enabled() || drag) return;
+    state.hover = -1;
+    wb.hoverProbe = null;
+    wb.dirty = true;
+  });
+  cv.addEventListener('click', e => {
+    if (!enabled()) return;
+    const { px, py } = local(e);
+    const idx = nearestIndex(sc, wb.view ? wb.view.mu : NO_CODES, state.n, px, py, 10, 3);
+    if (idx >= 0) {
+      state.selected = idx;
+    } else if (dragged) {
+      return;
+    } else {
+      const z = sc.world(px, py);
+      const [qx, qy] = sc.px(...z);
+      const [ox, oy] = wb.probe ? sc.px(...wb.probe) : [-100, -100];
+      // Повторный клик по закреплённому зонду снимает его.
+      wb.probe = (qx - ox) ** 2 + (qy - oy) ** 2 < 64 ? null : z;
+    }
+    wb.dirty = true;
+  });
+  cv.addEventListener('wheel', e => {
+    if (!enabled()) return;
+    e.preventDefault();
+    sc.zoomBy(Math.exp(-e.deltaY * 0.001));
+    wb.dirty = true;
+  }, { passive: false });
 }
 
 /* ---------- Вкладка данных ---------- */
