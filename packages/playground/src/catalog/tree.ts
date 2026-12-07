@@ -1,3 +1,4 @@
+import type { TheoryId } from "../theory";
 import type { VisualizationId } from "../visualizations";
 
 export interface Bilingual {
@@ -7,7 +8,8 @@ export interface Bilingual {
 
 /**
  * Node of the ML knowledge tree. Sections (depth 1) carry an accent color
- * that their subtree inherits; leaves may attach visualization cards.
+ * that their subtree inherits; leaves may attach visualization cards and
+ * theory blocks (PDF documents).
  * Nodes without visualizations are planned branches shown as ghosts.
  */
 export interface CatalogTreeNode {
@@ -16,6 +18,7 @@ export interface CatalogTreeNode {
   accent?: string;
   children?: CatalogTreeNode[];
   vizIds?: VisualizationId[];
+  theoryIds?: TheoryId[];
 }
 
 export const SECTION_ACCENTS = {
@@ -46,6 +49,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
           id: "basics-optim",
           label: { ru: "Градиентный спуск и оптимизация", en: "Gradient descent & optimization" },
           vizIds: ["gradient-playground"],
+          theoryIds: ["dlbook-ch4-numerical"],
         },
         {
           id: "basics-autodiff",

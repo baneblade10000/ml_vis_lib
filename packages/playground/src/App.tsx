@@ -3,6 +3,7 @@ import { I18nProvider } from "@ml-vis/react";
 import { MobileStub } from "./components/MobileStub";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { CatalogPage } from "./pages/CatalogPage";
+import { TheoryPage } from "./pages/TheoryPage";
 import { VizPage } from "./pages/VizPage";
 import "./network-playground.css";
 import "./transformer-playground.css";
@@ -22,6 +23,7 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<CatalogPage />} />
           <Route path="/viz/:id" element={<VizPage />} />
+          <Route path="/theory/:id" element={<TheoryPage />} />
         </Routes>
       </div>
     </div>

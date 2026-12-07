@@ -1,4 +1,5 @@
 import { playgroundMessages } from "../i18n";
+import { theoryBlocks, type TheoryId } from "../theory";
 import { visualizations, type VisualizationId } from "../visualizations";
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
 
@@ -9,12 +10,19 @@ export interface CatalogSearch {
   matchedNodes: Set<string>;
   /** Visualizations whose title or description contains the query. */
   matchedViz: Set<VisualizationId>;
+  /** Theory blocks whose title or description contains the query, as card keys. */
+  matchedTheory: Set<string>;
   /**
    * Node and visualization ids that stay visible: every hit, the path from it
    * up to the root, and the whole branch under a hit node. The graph dims the
    * rest, the list drops it.
    */
   lit: Set<string>;
+}
+
+/** React Flow node id of a theory block card. */
+export function theoryNodeKey(id: TheoryId): string {
+  return `theory:${id}`;
 }
 
 /** Case-insensitive substring search shared by the graph and the list views. */
@@ -25,6 +33,7 @@ export function searchCatalog(locale: "en" | "ru", query: string): CatalogSearch
     searching: needle.length > 0,
     matchedNodes: new Set(),
     matchedViz: new Set(),
+    matchedTheory: new Set(),
     lit: new Set(),
   };
   if (!search.searching) return search;
@@ -33,6 +42,12 @@ export function searchCatalog(locale: "en" | "ru", query: string): CatalogSearch
   for (const viz of visualizations) {
     if (matches(messages[viz.titleKey]) || matches(messages[viz.descriptionKey])) {
       search.matchedViz.add(viz.id);
+    }
+  }
+
+  for (const block of theoryBlocks) {
+    if (matches(messages[block.titleKey]) || matches(messages[block.descriptionKey])) {
+      search.matchedTheory.add(theoryNodeKey(block.id));
     }
   }
 
@@ -48,15 +63,18 @@ export function searchCatalog(locale: "en" | "ru", query: string): CatalogSearch
       if (walk(child, branchHit)) hitBelow = true;
     }
     const cardHit = node.vizIds?.some((vizId) => search.matchedViz.has(vizId));
-    if (!(branchHit || hitBelow || cardHit)) return false;
+    const theoryHit = node.theoryIds?.some((id) => search.matchedTheory.has(theoryNodeKey(id)));
+    if (!(branchHit || hitBelow || cardHit || theoryHit)) return false;
 
     search.lit.add(node.id);
     for (const vizId of node.vizIds ?? []) search.lit.add(vizId);
+    for (const id of node.theoryIds ?? []) search.lit.add(theoryNodeKey(id));
     return true;
   };
   walk(catalogKnowledgeTree, false);
 
   // A visualization the tree doesn't reference is still shown when it matches.
   for (const vizId of search.matchedViz) search.lit.add(vizId);
+  for (const key of search.matchedTheory) search.lit.add(key);
   return search;
 }

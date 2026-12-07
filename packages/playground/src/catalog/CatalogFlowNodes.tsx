@@ -5,7 +5,7 @@ export interface TreeNodeData extends Record<string, unknown> {
   kind: CatalogNodeKind;
   label: string;
   accent: string;
-  /** Subtopics only: a planned branch without visualizations. */
+  /** Subtopics only: a planned branch without cards. */
   ghost: boolean;
   /** Visualizations in the subtree; the header badge for sections. */
   vizCount: number;
@@ -16,6 +16,8 @@ export interface TreeNodeData extends Record<string, unknown> {
 }
 
 export interface VizCardData extends Record<string, unknown> {
+  /** Short kind label shown before the title (theory cards only). */
+  badge?: string;
   title: string;
   description: string;
   accent: string;
@@ -25,6 +27,7 @@ export interface VizCardData extends Record<string, unknown> {
 
 export type CatalogTreeFlowNode = Node<TreeNodeData, "section" | "subtopic">;
 export type CatalogVizFlowNode = Node<VizCardData, "viz">;
+export type CatalogTheoryFlowNode = Node<VizCardData, "theory">;
 
 const ANCHOR_POSITION: Record<CatalogAnchor, Position> = {
   top: Position.Top,
@@ -113,8 +116,24 @@ export function VizFlowNode({ data }: NodeProps<CatalogVizFlowNode>) {
   );
 }
 
+/** A theory block: the same card as a visualization, marked as a PDF document. */
+export function TheoryFlowNode({ data }: NodeProps<CatalogTheoryFlowNode>) {
+  return (
+    <div
+      className={`catalog-viz-node catalog-viz-node--theory${data.matched ? " is-highlighted" : ""}${data.dimmed ? " is-dimmed" : ""}`}
+    >
+      <h4 className="catalog-viz-node-title">
+        <span className="catalog-viz-node-badge">{data.badge}</span>
+        {data.title}
+      </h4>
+      <p className="catalog-viz-node-description">{data.description}</p>
+    </div>
+  );
+}
+
 export const catalogNodeTypes = {
   section: SectionFlowNode,
   subtopic: SubtopicFlowNode,
   viz: VizFlowNode,
+  theory: TheoryFlowNode,
 };

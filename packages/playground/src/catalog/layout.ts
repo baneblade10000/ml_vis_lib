@@ -1,3 +1,4 @@
+import { getTheoryById, type TheoryId } from "../theory";
 import { getVisualizationById, type VisualizationId } from "../visualizations";
 import { SECTION_LINKS, catalogKnowledgeTree } from "./tree";
 
@@ -40,9 +41,11 @@ export interface CatalogTreePlacement {
   y: number;
 }
 
-/** A visualization card inside its section container, under its subtopic row. */
-export interface CatalogVizCardPlacement {
-  vizId: VisualizationId;
+/** A card inside its section container, under its subtopic row. */
+export interface CatalogCardPlacement {
+  kind: "viz" | "theory";
+  /** A visualization id or a theory block id. */
+  id: string;
   nodeId: string;
   containerId: string;
   accent: string;
@@ -65,7 +68,7 @@ export interface CatalogSectionLink {
 export interface CatalogTreeLayout {
   containers: CatalogSectionPlacement[];
   nodes: CatalogTreePlacement[];
-  cards: CatalogVizCardPlacement[];
+  cards: CatalogCardPlacement[];
   links: CatalogSectionLink[];
 }
 
@@ -107,11 +110,16 @@ export const CONTAINER_STACK = {
  * starting below the tallest container of the previous one.
  */
 export function computeKnowledgeTreeLayout(
-  resolveViz: (vizId: VisualizationId) => { exists: boolean } = (id) => ({ exists: getVisualizationById(id) !== undefined }),
+  resolveCard: (kind: "viz" | "theory", id: string) => { exists: boolean } = (kind, id) => ({
+    exists:
+      kind === "viz"
+        ? getVisualizationById(id as VisualizationId) !== undefined
+        : getTheoryById(id) !== undefined,
+  }),
 ): CatalogTreeLayout {
   const containers: CatalogSectionPlacement[] = [];
   const nodes: CatalogTreePlacement[] = [];
-  const cards: CatalogVizCardPlacement[] = [];
+  const cards: CatalogCardPlacement[] = [];
 
   const sections = catalogKnowledgeTree.children ?? [];
   const containerWidth = CONTAINER_PAD * 2 + SUBTOPIC_WIDTH;
@@ -133,23 +141,27 @@ export function computeKnowledgeTreeLayout(
     let cursorY = HEADER_HEIGHT + HEADER_GAP;
     let subtreeViz = 0;
     for (const subtopic of section.children ?? []) {
-      const vizIds = subtopic.vizIds ?? [];
-      subtreeViz += vizIds.length;
+      // Theory blocks come first: a subtopic reads as text, then as practice.
+      const materials = [
+        ...(subtopic.theoryIds ?? []).map((id: TheoryId) => ({ kind: "theory" as const, id })),
+        ...(subtopic.vizIds ?? []).map((id: VisualizationId) => ({ kind: "viz" as const, id })),
+      ];
+      subtreeViz += materials.length;
       nodes.push({
         id: subtopic.id,
         containerId: section.id,
         kind: "subtopic",
         accent,
-        vizCount: vizIds.length,
+        vizCount: materials.length,
         x: CONTAINER_PAD,
         y: cursorY,
       });
       cursorY += SUBTOPIC_HEIGHT;
-      for (const vizId of vizIds) {
-        if (!resolveViz(vizId).exists) continue;
+      for (const material of materials) {
+        if (!resolveCard(material.kind, material.id).exists) continue;
         cursorY += CARD_GAP;
         cards.push({
-          vizId,
+          ...material,
           nodeId: subtopic.id,
           containerId: section.id,
           accent,

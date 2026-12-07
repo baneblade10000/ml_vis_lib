@@ -14,6 +14,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useI18n } from "@ml-vis/react";
 import { playgroundMessages, usePlaygroundT } from "../i18n";
+import { getTheoryById, theoryBlocks, type TheoryId } from "../theory";
 import { getVisualizationById, visualizations, type VisualizationId } from "../visualizations";
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
 import {
@@ -23,16 +24,17 @@ import {
   computeKnowledgeTreeLayout,
   withAlpha,
 } from "./layout";
-import { searchCatalog } from "./search";
+import { searchCatalog, theoryNodeKey } from "./search";
 import {
   catalogNodeTypes,
+  type CatalogTheoryFlowNode,
   type CatalogTreeFlowNode,
   type CatalogVizFlowNode,
   type TreeNodeData,
   type VizCardData,
 } from "./CatalogFlowNodes";
 
-type CatalogFlowNode = CatalogTreeFlowNode | CatalogVizFlowNode;
+type CatalogFlowNode = CatalogTreeFlowNode | CatalogVizFlowNode | CatalogTheoryFlowNode;
 
 const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 1.5;
@@ -84,7 +86,7 @@ function collectTree(
 function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   const messages = playgroundMessages[locale];
   const layout = computeKnowledgeTreeLayout();
-  const { searching, matchedNodes, matchedViz, lit } = searchCatalog(locale, query);
+  const { searching, matchedNodes, matchedViz, matchedTheory, lit } = searchCatalog(locale, query);
 
   const labels = new Map<string, string>();
   collectTree(catalogKnowledgeTree, 0, (node) => {
@@ -92,6 +94,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   });
 
   const vizById = new Map(visualizations.map((viz) => [viz.id, viz]));
+  const theoryById = new Map(theoryBlocks.map((block) => [block.id, block]));
   const isNodeDimmed = (id: string) => searching && !lit.has(id);
   const isCardDimmed = (cardNodeId: string) => searching && !lit.has(cardNodeId);
 
@@ -146,18 +149,43 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   }
 
   for (const card of layout.cards) {
-    const viz = vizById.get(card.vizId);
-    if (!viz) continue;
+    if (card.kind === "viz") {
+      const viz = vizById.get(card.id as VisualizationId);
+      if (!viz) continue;
+      const data: VizCardData = {
+        title: messages[viz.titleKey],
+        description: messages[viz.descriptionKey],
+        accent: card.accent,
+        dimmed: isCardDimmed(card.nodeId),
+        matched: searching && (matchedViz.has(viz.id) || matchedNodes.has(card.nodeId)),
+      };
+      nodes.push({
+        id: card.id,
+        type: "viz",
+        parentId: card.containerId,
+        extent: "parent",
+        draggable: false,
+        width: CARD_SIZE.width,
+        position: { x: card.x, y: card.y },
+        data,
+      });
+      continue;
+    }
+
+    const block = theoryById.get(card.id as TheoryId);
+    if (!block) continue;
+    const key = theoryNodeKey(block.id);
     const data: VizCardData = {
-      title: messages[viz.titleKey],
-      description: messages[viz.descriptionKey],
+      badge: messages.theoryBlockLabel,
+      title: messages[block.titleKey],
+      description: messages[block.descriptionKey],
       accent: card.accent,
       dimmed: isCardDimmed(card.nodeId),
-      matched: searching && (matchedViz.has(card.vizId) || matchedNodes.has(card.nodeId)),
+      matched: searching && (matchedTheory.has(key) || matchedNodes.has(card.nodeId)),
     };
     nodes.push({
-      id: card.vizId,
-      type: "viz",
+      id: key,
+      type: "theory",
       parentId: card.containerId,
       extent: "parent",
       draggable: false,
@@ -253,7 +281,7 @@ function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
       cursor += childHeight(child);
       const nextChild = sorted[index + 1];
       if (nextChild) {
-        cursor += nextChild.type === "viz" ? CONTAINER_STACK.cardGap : CONTAINER_STACK.subtopicGap;
+        cursor += nextChild.type === "subtopic" ? CONTAINER_STACK.subtopicGap : CONTAINER_STACK.cardGap;
       }
     });
     const height = cursor - CONTAINER_STACK.subtopicGap + CONTAINER_STACK.bottomPad;
@@ -365,6 +393,9 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       if (node.type === "viz") {
         const entry = getVisualizationById(node.id as VisualizationId);
         if (entry) navigate(entry.path);
+      } else if (node.type === "theory") {
+        const block = getTheoryById(node.id.slice("theory:".length));
+        if (block) navigate(block.path);
       }
     },
     [navigate],

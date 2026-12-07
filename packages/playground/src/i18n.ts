@@ -53,6 +53,13 @@ export type PlaygroundMessages = {
   catalogSearchEmpty: string;
   catalogOtherMatches: string;
   siteUnderDevelopment: string;
+  theoryDlbookCh4Title: string;
+  theoryDlbookCh4Description: string;
+  theoryBlockLabel: string;
+  theoryOpenPdf: string;
+  theoryDownloadPdf: string;
+  theoryPages: string;
+  theoryNoPreview: string;
   mobileStubService: string;
   mobileStubTitle: string;
   mobileStubBody: string;
@@ -127,6 +134,15 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogSearchEmpty: "Nothing found",
     catalogOtherMatches: "Other matches",
     siteUnderDevelopment: "Under development",
+    theoryDlbookCh4Title: "NC",
+    theoryDlbookCh4Description:
+      "Summary in Russian: overflow and underflow, conditioning, gradient-based optimization, constrained optimization, least squares. PDF.",
+    theoryBlockLabel: "Theory",
+    theoryOpenPdf: "Open PDF",
+    theoryDownloadPdf: "Download",
+    theoryPages: "{n} pp.",
+    theoryNoPreview:
+      "Your browser cannot display the document inline. Use the button above to open the PDF.",
     mobileStubService: "Interactive visualizations service",
     mobileStubTitle: "Access from mobile devices is not supported",
     mobileStubBody:
@@ -201,6 +217,15 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     catalogSearchEmpty: "Ничего не найдено",
     catalogOtherMatches: "Другие совпадения",
     siteUnderDevelopment: "Сайт в разработке",
+    theoryDlbookCh4Title: "NC",
+    theoryDlbookCh4Description:
+      "Конспект на русском: переполнение и потеря значимости, обусловленность, градиентная оптимизация, оптимизация с ограничениями, наименьшие квадраты. PDF.",
+    theoryBlockLabel: "Теория",
+    theoryOpenPdf: "Открыть PDF",
+    theoryDownloadPdf: "Скачать",
+    theoryPages: "{n} с.",
+    theoryNoPreview:
+      "Браузер не отображает документ встроенным средством просмотра. Воспользуйтесь кнопкой выше, чтобы открыть PDF.",
     mobileStubService: "Сервис интерактивных визуализаций",
     mobileStubTitle: "Доступ с мобильных устройств ограничен",
     mobileStubBody:
