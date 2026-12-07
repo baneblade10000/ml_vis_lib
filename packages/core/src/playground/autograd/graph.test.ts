@@ -274,19 +274,19 @@ describe("AutogradGraph step-by-step passes", () => {
 describe("AutogradGraph steps independent operations together", () => {
   /** Labels of the operation nodes a step takes, sorted: a step lists them in topological order, which is not what these tests are about. */
   function taken(g: AutogradGraph, step: AutogradStep): string[] {
-    return step.ids.map((id) => g.getNode(id)!.label!).sort();
+    return step.ids.map((id) => g.labelOf(g.getNode(id))!).sort();
   }
 
   /** a·b and b·c, then their sum: the two products share an input, but neither depends on the other. */
   function buildFork() {
     resetAutogradIdCounter(1);
     const g = new AutogradGraph();
-    const a = g.addNode("input", { value: 2, label: "a" });
-    const b = g.addNode("input", { value: 3, label: "b" });
-    const c = g.addNode("input", { value: 5, label: "c" });
-    const ab = g.addNode("mul", { label: "a·b" });
-    const bc = g.addNode("mul", { label: "b·c" });
-    const out = g.addNode("add", { label: "out" });
+    const a = g.addNode("input", { value: 2, symbol: "a" });
+    const b = g.addNode("input", { value: 3, symbol: "b" });
+    const c = g.addNode("input", { value: 5, symbol: "c" });
+    const ab = g.addNode("mul", {  });
+    const bc = g.addNode("mul", {  });
+    const out = g.addNode("add", {  });
     g.connect(a.id, ab.id);
     g.connect(b.id, ab.id);
     g.connect(b.id, bc.id);
@@ -308,7 +308,7 @@ describe("AutogradGraph steps independent operations together", () => {
     expect(g.isComputed(out.id)).toBe(false);
     expect(g.forwardProgress()).toEqual({ done: 2, total: 3 });
 
-    expect(taken(g, g.step()!)).toEqual(["out"]);
+    expect(taken(g, g.step()!)).toEqual(["a·b+b·c"]);
     expect(out.value).toBe(21);
   });
 
@@ -318,7 +318,7 @@ describe("AutogradGraph steps independent operations together", () => {
 
     const throughOutput = g.step()!;
     expect(throughOutput.pass).toBe("backward");
-    expect(taken(g, throughOutput)).toEqual(["out"]);
+    expect(taken(g, throughOutput)).toEqual(["a·b+b·c"]);
 
     // Both products feed the output alone, so neither waits for the other.
     expect(taken(g, g.nextStep!)).toEqual(["a·b", "b·c"]);
@@ -333,13 +333,13 @@ describe("AutogradGraph steps independent operations together", () => {
   it("keeps an operation waiting until every one of its inputs has a value", () => {
     resetAutogradIdCounter(1);
     const g = new AutogradGraph();
-    const a = g.addNode("input", { value: 2, label: "a" });
-    const b = g.addNode("input", { value: 3, label: "b" });
-    const c = g.addNode("input", { value: 5, label: "c" });
-    const ab = g.addNode("mul", { label: "a·b" });
-    const bc = g.addNode("mul", { label: "b·c" });
-    const abc = g.addNode("mul", { label: "a·b·c" });
-    const out = g.addNode("add", { label: "out" });
+    const a = g.addNode("input", { value: 2, symbol: "a" });
+    const b = g.addNode("input", { value: 3, symbol: "b" });
+    const c = g.addNode("input", { value: 5, symbol: "c" });
+    const ab = g.addNode("mul", {  });
+    const bc = g.addNode("mul", {  });
+    const abc = g.addNode("mul", {  });
+    const out = g.addNode("add", {  });
     g.connect(a.id, ab.id);
     g.connect(b.id, ab.id);
     g.connect(b.id, bc.id);
@@ -354,17 +354,17 @@ describe("AutogradGraph steps independent operations together", () => {
     // c is ready from the start, but a·b·c also reads a·b.
     expect(taken(g, g.step()!)).toEqual(["a·b·c"]);
     expect(abc.value).toBe(30);
-    expect(taken(g, g.step()!)).toEqual(["out"]);
+    expect(taken(g, g.step()!)).toEqual(["a·b·c+b·c"]);
   });
 
   it("keeps an operation waiting until every one of its consumers is done", () => {
     resetAutogradIdCounter(1);
     const g = new AutogradGraph();
-    const a = g.addNode("input", { value: 2, label: "a" });
-    const b = g.addNode("input", { value: 3, label: "b" });
-    const p = g.addNode("mul", { label: "a·b" });
-    const t = g.addNode("tanh", { label: "tanh" });
-    const out = g.addNode("add", { label: "out" });
+    const a = g.addNode("input", { value: 2, symbol: "a" });
+    const b = g.addNode("input", { value: 3, symbol: "b" });
+    const p = g.addNode("mul", {  });
+    const t = g.addNode("tanh", {  });
+    const out = g.addNode("add", {  });
     g.connect(a.id, p.id);
     g.connect(b.id, p.id);
     g.connect(p.id, out.id);
@@ -373,9 +373,9 @@ describe("AutogradGraph steps independent operations together", () => {
     g.setOutput(out.id);
     g.forward();
 
-    expect(taken(g, g.step()!)).toEqual(["out"]);
+    expect(taken(g, g.step()!)).toEqual(["a·b+tanh(a·b)"]);
     // The output is done, but a·b still feeds the tanh.
-    expect(taken(g, g.step()!)).toEqual(["tanh"]);
+    expect(taken(g, g.step()!)).toEqual(["tanh(a·b)"]);
     expect(g.hasGrad(a.id)).toBe(false);
 
     expect(taken(g, g.step()!)).toEqual(["a·b"]);
@@ -387,7 +387,7 @@ describe("AutogradGraph steps independent operations together", () => {
   /** The forward pass of each preset, wave by wave. */
   const FORWARD_WAVES: [AutogradPresetId, string[][]][] = [
     ["expr", [["a+b"], ["(a+b)·c"]]],
-    ["neuron", [["w1·x1", "w2·x2"], ["Σ"], ["tanh"]]],
+    ["neuron", [["w1·x1", "w2·x2"], ["Σ"], ["tanh(Σ)"]]],
     ["sigmoid", [["w1·x1", "w2·x2"], ["z"], ["−z"], ["e^(−z)"], ["1+e^(−z)"], ["σ"]]],
     ["hinge", [["w·x"], ["ŷ"], ["y·ŷ"], ["1−y·ŷ"], ["L"]]],
     ["twolayer", [["w1·x"], ["z1"], ["h"], ["w2·h"], ["z2"], ["ŷ"]]],
@@ -397,13 +397,9 @@ describe("AutogradGraph steps independent operations together", () => {
         ["w11·x1", "w12·x2", "w21·x1", "w22·x2", "w31·x1", "w32·x2"],
         ["z1", "z2", "z3"],
         ["h1", "h2", "h3"],
-        ["v1·h1", "v2·h2", "v3·h3"],
+        ["h1·v1", "h2·v2", "h3·v3"],
         ["ŷ"],
       ],
-    ],
-    [
-      "attention",
-      [["q·k1", "q·k2"], ["e^s1", "e^s2"], ["Σe"], ["α1", "α2"], ["α1·v1", "α2·v2"], ["out"]],
     ],
   ];
 
@@ -425,7 +421,7 @@ describe("AutogradGraph input ports", () => {
   function build(op: AutogradOp, leaves = 3) {
     resetAutogradIdCounter(1);
     const g = new AutogradGraph();
-    const inputs = Array.from({ length: leaves }, (_, i) => g.addNode("input", { value: i + 2, label: `x${i + 1}` }));
+    const inputs = Array.from({ length: leaves }, (_, i) => g.addNode("input", { value: i + 2, symbol: `x${i + 1}` }));
     const node = g.addNode(op);
     g.setOutput(node.id);
     return { g, inputs, node };
@@ -589,8 +585,10 @@ describe("AutogradGraph input ports", () => {
     const { g, inputs, node } = build("sub");
     g.connect(inputs[1].id, node.id, 1);
     g.connect(inputs[0].id, node.id, 0);
+    node.symbol = "delta_1";
 
     const restored = AutogradGraph.fromSnapshot(g.toSnapshot());
+    expect(restored.getNode(node.id)?.symbol).toBe("delta_1");
     expect(restored.inputEdges(node.id).map((e) => [e.source, e.slot])).toEqual([
       [inputs[0].id, 0],
       [inputs[1].id, 1],

@@ -18,7 +18,8 @@ export interface AutogradPosition {
 export interface AutogradNodeDef {
   id: string;
   op: AutogradOp;
-  label?: string;
+  /** Optional mathematical name; operations with one get a separate LaTeX definition. */
+  symbol?: string;
   /** Stored scalar for leaf nodes (input / const). Ignored for operations. */
   value: number;
 }
@@ -87,7 +88,6 @@ export const AUTOGRAD_PALETTE_OPS: AutogradOp[] = [
   "mul",
   "sub",
   "div",
-  "neg",
   "exp",
   "tanh",
   "relu",

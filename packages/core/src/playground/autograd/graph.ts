@@ -10,7 +10,12 @@ import {
 export class AutogradNode {
   id: string;
   op: AutogradOp;
-  label?: string;
+  /**
+   * The node's mathematical name, the one thing the user types for it. Empty
+   * or unset: the node goes by its value (a constant) or its expression (an
+   * operation) — see {@link AutogradGraph.labelOf}.
+   */
+  symbol?: string;
   /**
    * Editable scalar for leaf nodes; the result of the operation once the
    * forward pass reached it — see {@link AutogradGraph.isComputed}.
@@ -22,11 +27,16 @@ export class AutogradNode {
    */
   grad = 0;
 
-  constructor(id: string, op: AutogradOp, value = 0, label?: string) {
+  constructor(id: string, op: AutogradOp, value = 0, symbol?: string) {
     this.id = id;
     this.op = op;
     this.value = value;
-    this.label = label;
+    this.symbol = symbol;
+  }
+
+  /** Whether the user has given the node a name. */
+  get named(): boolean {
+    return (this.symbol ?? "").trim() !== "";
   }
 
   get isLeaf(): boolean {
@@ -73,6 +83,53 @@ function allocAutogradId(): string {
  * port afterwards.
  */
 const NARY_MIN_PORTS = 2;
+
+function isNumberFactor(node: AutogradNode | undefined): node is AutogradNode {
+  return node?.op === "const" && !node.named && Number.isFinite(node.value);
+}
+
+/** A sum whose negative constants fold into the minus: z+(-1) reads as z−1. */
+function addLabelTerms(
+  sources: (AutogradNode | undefined)[],
+  operands: string[],
+): string {
+  let out = "";
+  sources.forEach((source, index) => {
+    if (source?.op === "const" && source.value < 0) {
+      const abs = String(Math.abs(source.value));
+      out += index === 0 ? `−${abs}` : `−${abs}`;
+    } else {
+      out += index === 0 ? operands[index] : `+${operands[index]}`;
+    }
+  });
+  return out;
+}
+
+/** Position of a node among the unnamed inputs, counting from 0; −1 for anything else. */
+function unnamedInputOrdinal(graph: AutogradGraph, nodeId: string): number {
+  let index = 0;
+  for (const node of graph.nodes.values()) {
+    if (node.op !== "input" || node.named) continue;
+    if (node.id === nodeId) return index;
+    index += 1;
+  }
+  return -1;
+}
+
+/** A variable without a name goes by x1, x2, … in the order the inputs come. */
+export function unnamedInputName(index: number): string {
+  return `x${index + 1}`;
+}
+
+/**
+ * Parenthesizes an operand that contains a sum, so "a+b·c" and "−(a+b)" stay
+ * readable in a plain-text expression.
+ */
+function wrapLabel(operand: string, wrapAdditive: boolean): string {
+  if (!wrapAdditive) return operand;
+  const hasSum = /[+−]/.test(operand) && !/^\(.*\)$/.test(operand);
+  return hasSum ? `(${operand})` : operand;
+}
 
 export class AutogradGraph {
   nodes = new Map<string, AutogradNode>();
@@ -124,9 +181,85 @@ export class AutogradGraph {
     return [...this.edges.values()].filter((e) => e.source === nodeId);
   }
 
-  addNode(op: AutogradOp, options?: { id?: string; value?: number; label?: string; position?: AutogradPosition }): AutogradNode {
+  /**
+   * A variable the user left unnamed goes by x1, x2, … — here is its number,
+   * counting from 0 over the unnamed inputs in graph order.
+   */
+  unnamedInputIndex(nodeId: string): number {
+    return unnamedInputOrdinal(this, nodeId);
+  }
+
+  /**
+   * The name a node goes by on canvas: an explicit user symbol always wins;
+   * otherwise an operation reads as its expression over the input names —
+   * never as a placeholder like "Add".
+   */
+  labelOf(node: AutogradNode | undefined, seen: Set<string> = new Set()): string {
+    if (!node) return "…";
+    if (node.named) return node.symbol!.trim();
+    if (node.isLeaf) {
+      if (node.op === "const") return String(node.value);
+      return unnamedInputName(this.unnamedInputIndex(node.id));
+    }
+    if (seen.has(node.id)) return "…";
+    seen.add(node.id);
+
+    const edgesBySlot = new Map(this.inputEdges(node.id).map((edge) => [edge.slot, edge]));
+    const nodeSources = Array.from({ length: this.inputPortCount(node.id) }, (_, slot) => {
+      const edge = edgesBySlot.get(slot);
+      return edge ? this.getNode(edge.source) : undefined;
+    });
+    // Each operand descends with its own copy: a shared node reached again from
+    // another branch is not a cycle.
+    const operands = nodeSources.map((source) =>
+      source ? this.labelOf(source, new Set(seen)) : "?",
+    );
+
+    switch (node.op) {
+      case "add":
+        return addLabelTerms(nodeSources, operands);
+      case "sub": {
+        // Subtracting a negative number is a plus: z−(−1) reads as z+1.
+        const subtrahend = nodeSources[1];
+        if (isNumberFactor(subtrahend) && subtrahend.value < 0) {
+          return `${wrapLabel(operands[0], false)}+${String(Math.abs(subtrahend.value))}`;
+        }
+        return `${wrapLabel(operands[0], false)}−${wrapLabel(operands[1], true)}`;
+      }
+      case "mul": {
+        // A number leads: z·w·2 reads as 2·z·w, its sign in front (−2·z·w).
+        const numbers = nodeSources.filter(isNumberFactor);
+        const negative = numbers.filter((number) => number.value < 0).length % 2 === 1;
+        const numberFactors = numbers
+          .map((number) => String(Math.abs(number.value)))
+          // ±1 vanishes unless it is the whole product
+          .filter((abs) => abs !== "1");
+        const factors = [
+          ...numberFactors,
+          ...nodeSources
+            .filter((source) => !numbers.includes(source as AutogradNode))            .map((source) => wrapLabel(operands[nodeSources.indexOf(source)], true)),
+        ];
+        const text = factors.length > 0 ? factors.join("·") : "1";
+        return negative ? `−${text}` : text;
+      }
+      case "div":
+        return `${wrapLabel(operands[0], true)}/${wrapLabel(operands[1], true)}`;
+      case "neg":
+        return `−${wrapLabel(operands[0], true)}`;
+      case "exp":
+        return `e^${wrapLabel(operands[0], true)}`;
+      case "tanh":
+        return `tanh(${operands[0]})`;
+      case "relu":
+        return `relu(${operands[0]})`;
+      default:
+        return node.op;
+    }
+  }
+
+  addNode(op: AutogradOp, options?: { id?: string; value?: number; symbol?: string; position?: AutogradPosition }): AutogradNode {
     const id = options?.id ?? allocAutogradId();
-    const node = new AutogradNode(id, op, options?.value ?? 0, options?.label);
+    const node = new AutogradNode(id, op, options?.value ?? 0, options?.symbol);
     this.nodes.set(id, node);
     if (options?.position) this.positions.set(id, { ...options.position });
     this.recomputeTopoOrder();
@@ -469,7 +602,7 @@ export class AutogradGraph {
 
   toSnapshot(): AutogradSnapshot {
     return {
-      nodes: [...this.nodes.values()].map((n) => ({ id: n.id, op: n.op, label: n.label, value: n.value })),
+      nodes: [...this.nodes.values()].map((n) => ({ id: n.id, op: n.op, symbol: n.symbol, value: n.value })),
       edges: [...this.edges.values()].map((e) => ({ id: e.id, source: e.source, target: e.target, slot: e.slot })),
       outputId: this.outputId,
       positions: Object.fromEntries([...this.positions.entries()].map(([id, p]) => [id, { ...p }])),
@@ -480,7 +613,7 @@ export class AutogradGraph {
     const graph = new AutogradGraph();
     let maxId = 0;
     for (const def of snapshot.nodes) {
-      graph.addNode(def.op, { id: def.id, value: def.value, label: def.label, position: snapshot.positions[def.id] });
+      graph.addNode(def.op, { id: def.id, value: def.value, symbol: def.symbol, position: snapshot.positions[def.id] });
       const num = Number.parseInt(def.id, 10);
       if (!Number.isNaN(num)) maxId = Math.max(maxId, num);
     }
