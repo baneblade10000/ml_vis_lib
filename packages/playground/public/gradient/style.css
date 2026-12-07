@@ -78,16 +78,28 @@ body {
 }
 
 .plots {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
   gap: 16px;
   min-width: 0;
+  align-items: start;
 }
+
+.field-card { min-width: 0; }
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+@media (max-width: 1280px) {
+  .plots { grid-template-columns: minmax(0, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
 }
 
 .hint {
@@ -219,7 +231,21 @@ canvas {
 
 /* ===== Поле и легенда ===== */
 
-.field-wrap { position: relative; }
+.field-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+#cvField,
+#cv3d {
+  width: min(100%, 760px);
+  height: auto;
+  aspect-ratio: 1;
+}
+#cvLoss {
+  width: 100%;
+  height: auto;
+}
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -232,6 +258,17 @@ canvas {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--nn-radius-sm);
+  background: transparent;
+  color: var(--nn-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.legend .item.selected {
+  border-color: var(--m);
+  background: var(--nn-surface-muted);
 }
 .legend .item::before {
   content: "";
@@ -272,6 +309,54 @@ canvas {
 .st-div  { color: var(--nn-crimson); font-weight: 600; }
 .st-max  { color: var(--nn-class-4); font-weight: 600; }
 
+.status-list {
+  display: grid;
+  gap: 8px;
+}
+.status-item {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface);
+  color: var(--nn-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.status-item.selected { border-color: var(--m); }
+.status-item.off { opacity: 0.45; }
+.status-item-title,
+.status-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.status-item-title b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-item-title > span,
+.status-item-meta {
+  color: var(--nn-text-secondary);
+  font-size: 11px;
+}
+.status-item-meta {
+  justify-content: space-between;
+  margin-top: 5px;
+  padding-left: 16px;
+}
+.m-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--nn-radius-full);
+  background: var(--m);
+}
+
 .plot-title {
   width: 100%;
   display: flex;
@@ -289,6 +374,64 @@ canvas {
   color: var(--nn-text-secondary);
   font-weight: 600;
 }
+
+/* ===== Независимые траектории ===== */
+
+.run-card {
+  margin-bottom: 8px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface-muted);
+}
+.run-card.selected { border-color: var(--m); }
+.run-summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.run-summary::-webkit-details-marker { display: none; }
+.run-summary::after {
+  content: '+';
+  margin-left: 4px;
+  color: var(--nn-text-muted);
+}
+.run-card[open] .run-summary::after { content: '−'; }
+.run-summary b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-summary > span {
+  color: var(--nn-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.run-body { padding: 0 10px 10px; }
+.run-body .param-group { margin-bottom: 9px; }
+.run-enabled {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 10px;
+  color: var(--nn-text-secondary);
+  font-size: 11px;
+}
+.run-enabled input { accent-color: var(--m); }
+.run-start { margin-top: 12px !important; }
+.run-start .param-input {
+  flex: 1;
+  width: 0;
+  text-align: left;
+}
+.run-actions { display: flex; gap: 5px; }
+.run-actions .btn { padding: 6px; font-size: 11px; }
+.run-remove { color: var(--nn-crimson); }
+.add-run { width: 100%; margin-top: 2px; }
 
 /* ===== Параметры выбранного метода ===== */
 

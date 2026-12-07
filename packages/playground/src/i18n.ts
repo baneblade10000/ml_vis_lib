@@ -115,7 +115,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     autoencoderTabVae: "VAE",
     vizGradientPlaygroundTitle: "Gradient descent & optimizers",
     vizGradientPlaygroundDescription:
-      "SGD, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
+      "Gradient descent, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
     transformerFlowTabTraining: "Training",
     transformerFlowTabBuilder: "Builder",
     transformerFlowTabData: "Data",
@@ -189,7 +189,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     autoencoderTabVae: "VAE",
     vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
     vizGradientPlaygroundDescription:
-      "SGD, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
+      "Gradient descent, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
     transformerFlowTabTraining: "Обучение",
     transformerFlowTabBuilder: "Конструктор",
     transformerFlowTabData: "Данные",

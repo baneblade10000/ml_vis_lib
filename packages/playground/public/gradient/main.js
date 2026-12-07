@@ -1,6 +1,6 @@
 /* Градиентные методы на тестовых поверхностях.
    Цвет — только из public/tokens.css: DOM берёт токены из style.css, canvas —
-   из palette.js; цвета методов заданы в style.css через --m и var(--nn-*). */
+   из palette.js; каждая траектория ссылается на один из общих --nn-class-*. */
 
 'use strict';
 
@@ -29,6 +29,7 @@ const SURFACES = {
     dom: [-5.12, -5.12, 5.12, 5.12],
     log: true,
     start: [4.1, 4.6],
+    mesh: 400, // частая сетка 3D: период колебаний здесь 1, обычной не хватает
     minima: [[0, 0]],
     f: (x, y) => 20 + x * x + y * y - 10 * (Math.cos(2 * Math.PI * x) + Math.cos(2 * Math.PI * y)),
     g: (x, y) => [2 * x + 20 * Math.PI * Math.sin(2 * Math.PI * x),
@@ -83,7 +84,7 @@ const SURFACES = {
 
 const METHODS = [
   {
-    id: 'sgd', name: 'SGD', cls: 'm-sgd', dash: [],
+    id: 'sgd', name: 'Gradient descent', cls: 'm-sgd', dash: [],
     params: [
       { key: 'lr', label: 'скорость η', kind: 'log', options: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1], def: 0.001 },
       { key: 'momentum', label: 'моментум μ', kind: 'lin', options: [0, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99], def: 0 },
@@ -124,8 +125,37 @@ const METHODS = [
 ];
 
 
-const settings = {}; // settings[methodId][paramKey] = число
-const active = {};   // active[methodId] = bool
+const RUN_COLORS = [
+  '--nn-class-2', '--nn-class-6', '--nn-class-3', '--nn-class-5',
+  '--nn-class-10', '--nn-class-7', '--nn-class-8', '--nn-class-1',
+];
+const SIGMA_OPTIONS = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3];
+const STORAGE_KEY = 'gradient-playground:runs:v1';
+const MAX_RUNS = RUN_COLORS.length;
+let runSequence = 0;
+
+function methodById(id) {
+  return METHODS.find(m => m.id === id) || METHODS[0];
+}
+
+function defaultParams(m) {
+  return Object.fromEntries(m.params.map(p => [p.key, p.def]));
+}
+
+function createRun(methodId = 'sgd', start = SURFACES.rosenbrock.start, colorIndex = 0) {
+  const m = methodById(methodId);
+  return {
+    id: `run-${Date.now().toString(36)}-${++runSequence}`,
+    name: m.name,
+    method: m.id,
+    color: RUN_COLORS[colorIndex % RUN_COLORS.length],
+    enabled: true,
+    start: start.slice(),
+    sigma: 0,
+    params: defaultParams(m),
+    st: initState(m, start[0], start[1]),
+  };
+}
 
 function randn() {
   let u = 0, v = 0;
@@ -194,32 +224,132 @@ function initState(m, sx, sy) {
 /* ---------- Глобальное состояние ---------- */
 
 const state = {
-  method: 'sgd',   // выбранный метод; активен только он
   viewMode: '2d', // '2d' | '3d'
   cam3d: {
-    yaw: -0.65,   // поворот по горизонтали (радианы)
-    pitch: 0.55,  // наклон камеры (радианы)
-    zoom: 1.0,    // масштаб
+    yaw: -0.65,
+    pitch: 0.55,
+    zoom: 1.0,
   },
   surface: 'rosenbrock',
   S: SURFACES.rosenbrock,
-  start: [-1.8, 2.4],
-  methods: {},     // id -> состояние
+  runs: [],
+  selectedRunId: null,
   running: false,
-  steps: 0,        // номер общего шага (максимум по методам)
-  maxSteps: 2000,
-  perFrame: 10,
-  sigma: 0,
+  steps: 0,
+  maxSteps: 200,
+  perFrame: 1,
 };
 
-const W = 640, H = 640, N = 220;   // поле
+function selectedRun() {
+  return state.runs.find(run => run.id === state.selectedRunId) || state.runs[0];
+}
+
+function normalizeRunNames() {
+  const counts = {};
+  for (const run of state.runs) {
+    const name = methodById(run.method).name;
+    counts[name] = (counts[name] || 0) + 1;
+    run.name = counts[name] > 1 ? `${name} ${counts[name]}` : name;
+  }
+}
+
+function saveMemory() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 1,
+      surface: state.surface,
+      maxSteps: state.maxSteps,
+      perFrame: state.perFrame,
+      selectedRunId: state.selectedRunId,
+      runs: state.runs,
+    }));
+  } catch {
+    // Переполнение или запрет хранилища не должны останавливать вычисления.
+  }
+}
+
+let memoryTimer = 0;
+function scheduleMemory() {
+  if (memoryTimer) return;
+  memoryTimer = setTimeout(() => {
+    memoryTimer = 0;
+    saveMemory();
+  }, 250);
+}
+
+function restoreRun(raw, index) {
+  if (!raw || !METHODS.some(m => m.id === raw.method)) return null;
+  if (!Array.isArray(raw.start) || !raw.start.every(Number.isFinite)) return null;
+  const run = createRun(raw.method, raw.start, index);
+  if (typeof raw.id === 'string') run.id = raw.id;
+  run.enabled = raw.enabled !== false;
+  run.color = RUN_COLORS.includes(raw.color) ? raw.color : RUN_COLORS[index % RUN_COLORS.length];
+  run.sigma = SIGMA_OPTIONS.includes(raw.sigma) ? raw.sigma : 0;
+  const m = methodById(run.method);
+  for (const p of m.params) {
+    if (p.options.includes(raw.params?.[p.key])) run.params[p.key] = raw.params[p.key];
+  }
+  if (raw.st && Array.isArray(raw.st.path) && Array.isArray(raw.st.fh)) {
+    const st = initState(m, run.start[0], run.start[1]);
+    for (const key of ['x', 'y', 'vx', 'vy', 't', 'Gx', 'Gy', 'Ex', 'Ey', 'Egx', 'Egy', 'Edx', 'Edy', 'mx', 'my']) {
+      if (Number.isFinite(raw.st[key])) st[key] = raw.st[key];
+    }
+    st.path = raw.st.path.slice(0, state.maxSteps + 1).map(point =>
+      Array.isArray(point) && point.length >= 2
+        ? [Number.isFinite(point[0]) ? point[0] : NaN, Number.isFinite(point[1]) ? point[1] : NaN]
+        : [NaN, NaN]
+    );
+    if (!st.path.length) st.path = [run.start.slice()];
+    st.fh = raw.st.fh.slice(0, st.path.length - 1).map(v => Number.isFinite(v) ? v : NaN);
+    st.status = Object.hasOwn(STATUS_RU, raw.st.status) ? raw.st.status : 'run';
+    run.st = st;
+  }
+  return run;
+}
+
+function loadMemory() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    saved = null;
+  }
+  if (saved?.version === 1 && Array.isArray(saved.runs)) {
+    if (Object.hasOwn(SURFACES, saved.surface)) {
+      state.surface = saved.surface;
+      state.S = SURFACES[saved.surface];
+    }
+    if ([200, 500, 1000, 2000, 5000, 10000].includes(saved.maxSteps)) state.maxSteps = saved.maxSteps;
+    if ([1, 2, 5, 10, 25, 50, 100].includes(saved.perFrame)) state.perFrame = saved.perFrame;
+    state.runs = saved.runs.slice(0, MAX_RUNS).map(restoreRun).filter(Boolean);
+    state.selectedRunId = saved.selectedRunId;
+  }
+  if (!state.runs.length) {
+    state.runs = [createRun('sgd', state.S.start, 0), createRun('adam', state.S.start, 1)];
+  }
+  normalizeRunNames();
+  if (!state.runs.some(run => run.id === state.selectedRunId)) state.selectedRunId = state.runs[0].id;
+  state.steps = Math.max(0, ...state.runs.map(run => run.st.path.length - 1));
+}
+
+// Холсты — в CSS-пикселях, физический запас умножаем на плотность экрана:
+// иначе растянутая карта и линии выглядят мыльными/пиксельными.
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const W = 760, H = 760, N = 760;   // поле; N — samples карты на сторону
 const LW = 620, LH = 210;          // график потерь
 
-const cvField = $('cvField'), fctx = cvField.getContext('2d');
-const cvLoss = $('cvLoss'), lctx = cvLoss.getContext('2d');
+function makeCtx(cv, w, h) {
+  cv.width = Math.round(w * DPR);
+  cv.height = Math.round(h * DPR);
+  const ctx = cv.getContext('2d');
+  ctx.scale(DPR, DPR);
+  return ctx;
+}
+
+const cvField = $('cvField'), fctx = makeCtx(cvField, W, H);
+const cvLoss = $('cvLoss'), lctx = makeCtx(cvLoss, LW, LH);
 const staticCv = document.createElement('canvas'); // подложка: карта + изолинии
-staticCv.width = W; staticCv.height = H;
-const sctx = staticCv.getContext('2d');
+const sctx = makeCtx(staticCv, W, H);
 
 /* ---------- Карта значений и подложка ---------- */
 
@@ -269,7 +399,7 @@ function buildStatic() {
   }
   state.fmin = fmin; state.fmax = fmax;
 
-  // Карта цвета в offscreen N×N, затем растягиваем на W×H.
+  // Карта цвета в offscreen N×N (узел сетки = CSS-пиксель), затем на W×H.
   // Для лог-шкалы сдвигаем значения на «пол» floor: иначе при fmin = 0
   // почти вся карта уходит в светлый конец шкалы.
   const img = sctx.createImageData(N, N);
@@ -304,7 +434,7 @@ function buildStatic() {
   } else {
     for (let k = 0; k <= 12; k++) levels.push(fmin + (fmax - fmin) * k / 12);
   }
-  sctx.lineWidth = 1;
+  sctx.lineWidth = 1 * DPR;
   sctx.strokeStyle = rgba(tokenRgb('--scale-zero'), 0.5);
   sctx.beginPath();
   for (const lv of levels) {
@@ -319,8 +449,8 @@ function buildStatic() {
   // Отметки минимумов.
   for (const [mx, my] of S.minima) {
     const [px, py] = toPx(mx, my);
-    sctx.strokeStyle = rgba(tokenRgb('--nn-text'), 0.65);
-    sctx.lineWidth = 1.5;
+    sctx.strokeStyle = rgba(tokenRgb('--nn-crimson'), 0.9);
+    sctx.lineWidth = 1.5 * DPR;
     sctx.beginPath();
     sctx.moveTo(px - 6, py); sctx.lineTo(px + 6, py);
     sctx.moveTo(px, py - 6); sctx.lineTo(px, py + 6);
@@ -372,7 +502,7 @@ function toWorld(px, py) {
 /* ---------- Шаг оптимизации ---------- */
 
 function anyRunning() {
-  return METHODS.some(m => active[m.id] && state.methods[m.id].status === 'run');
+  return state.runs.some(run => run.enabled && run.st.status === 'run');
 }
 
 function advance(nSteps) {
@@ -382,13 +512,12 @@ function advance(nSteps) {
   let did = false;
   for (let k = 0; k < nSteps; k++) {
     if (!anyRunning()) break;
-    for (const m of METHODS) {
-      if (!active[m.id]) continue;
-      const st = state.methods[m.id];
+    for (const run of state.runs) {
+      if (!run.enabled) continue;
+      const st = run.st;
       if (st.status !== 'run') continue;
-      const p = settings[m.id];
-      const [gx, gy] = noisyGrad(S, st.x, st.y, state.sigma);
-      const [nx, ny] = stepOf(m.id, st, p, gx, gy);
+      const [gx, gy] = noisyGrad(S, st.x, st.y, run.sigma);
+      const [nx, ny] = stepOf(run.method, st, run.params, gx, gy);
       st.x = nx; st.y = ny;
       const fv = S.f(nx, ny);
       st.fh.push(Number.isFinite(fv) ? fv : NaN);
@@ -396,25 +525,25 @@ function advance(nSteps) {
       did = true;
       if (!Number.isFinite(nx) || !Number.isFinite(ny) || Math.abs(nx) > box || Math.abs(ny) > box) {
         st.status = 'div';
-      } else if (Math.max(Math.abs(gx), Math.abs(gy)) < 1e-7 && state.sigma === 0) {
+      } else if (Math.max(Math.abs(gx), Math.abs(gy)) < 1e-7 && run.sigma === 0) {
         st.status = 'done';
       } else if (st.path.length - 1 >= state.maxSteps) {
         st.status = 'max';
       }
     }
-    state.steps++;
+    state.steps = Math.max(0, ...state.runs.map(run => run.st.path.length - 1));
   }
+  if (did) scheduleMemory();
   return did;
 }
 
 /* ---------- Отрисовка поля ---------- */
 
-function colorOf(m) {
-  const el = document.querySelector('.' + m.cls);
-  return getComputedStyle(el).getPropertyValue('--m').trim();
+function colorOf(run) {
+  return token(run.color);
 }
 const cv3d = $('cv3d');
-const ctx3d = cv3d ? cv3d.getContext('2d') : null;
+const ctx3d = cv3d ? makeCtx(cv3d, W, H) : null;
 
 // Нормализация высоты z в диапазон [-0.6, 0.8] для красивого отображения в 3D-кубе
 function normZ(v, fmin, fmax, isLog) {
@@ -460,9 +589,9 @@ function draw3DSurface() {
   const vmax = Math.max(Math.abs(fmin), Math.abs(fmax)) || 1;
 
   ctx3d.clearRect(0, 0, W, H);
-  // Фон области построения — --nn-bg, а не белый --nn-surface: иначе белая
-  // верхушка поверхности и белые линии сетки сливаются с белой карточкой.
-  ctx3d.fillStyle = token('--nn-bg');
+  // Фон области построения — --nn-border-strong (самый тёмный из нейтральных
+  // токенов): белая верхушка поверхности и линии куба читаются на нём отчётливо.
+  ctx3d.fillStyle = token('--nn-border-strong');
   ctx3d.fillRect(0, 0, W, H);
 
   // 1. Сетка оснований и оси координатного куба (как в Desmos 3D)
@@ -478,7 +607,7 @@ function draw3DSurface() {
   );
 
   ctx3d.strokeStyle = token('--nn-border-strong');
-  ctx3d.lineWidth = 1;
+  ctx3d.lineWidth = 1 * DPR;
   ctx3d.beginPath();
   for (const [a, b] of edges) {
     ctx3d.moveTo(boxCorners[a].px, boxCorners[a].py);
@@ -497,7 +626,7 @@ function draw3DSurface() {
   ctx3d.fillText('f(x, y)', lblZ.px - 14, lblZ.py);
 
   // 2. Построение сетки полигонов поверхности (шаг M×M для плавного FPS)
-  const M = 44;
+  const M = S.mesh || 192;
   const pts = Array.from({ length: M }, () => new Array(M));
   const vals = Array.from({ length: M }, () => new Float64Array(M));
 
@@ -547,8 +676,6 @@ function draw3DSurface() {
 
   quads.sort((a, b) => b.depth - a.depth);
 
-  ctx3d.lineWidth = 0.5;
-  ctx3d.strokeStyle = rgba(tokenRgb('--scale-zero'), 0.28);
   for (const q of quads) {
     ctx3d.fillStyle = q.color;
     ctx3d.beginPath();
@@ -556,9 +683,7 @@ function draw3DSurface() {
     ctx3d.lineTo(q.p1.px, q.p1.py);
     ctx3d.lineTo(q.p2.px, q.p2.py);
     ctx3d.lineTo(q.p3.px, q.p3.py);
-    ctx3d.closePath();
     ctx3d.fill();
-    ctx3d.stroke();
   }
 
   // 3. Отрисовка минимумов на 3D-поверхности
@@ -567,23 +692,23 @@ function draw3DSurface() {
     const ny = -1 + 2 * (my - ymin) / (ymax - ymin);
     const nz = normZ(S.f(mx, my), fmin, fmax, S.log);
     const p = project3D(nx, ny, nz);
-    ctx3d.strokeStyle = token('--nn-text');
-    ctx3d.lineWidth = 2;
+    ctx3d.strokeStyle = token('--nn-crimson');
+    ctx3d.lineWidth = 2 * DPR;
     ctx3d.beginPath();
-    ctx3d.moveTo(p.px - 6, p.py); ctx3d.lineTo(p.px + 6, p.py);
-    ctx3d.moveTo(p.px, p.py - 6); ctx3d.lineTo(p.px, p.py + 6);
+    ctx3d.moveTo(p.px - 6 * DPR, p.py); ctx3d.lineTo(p.px + 6 * DPR, p.py);
+    ctx3d.moveTo(p.px, p.py - 6 * DPR); ctx3d.lineTo(p.px, p.py + 6 * DPR);
     ctx3d.stroke();
   }
 
-  // 4. Отрисовка 3D-траектории спуска выбранного метода
-  for (const m of METHODS) {
-    if (!active[m.id]) continue;
-    const st = state.methods[m.id];
-    const col = colorOf(m);
+  // 4. Отрисовка независимых 3D-траекторий
+  for (const run of state.runs) {
+    if (!run.enabled) continue;
+    const st = run.st;
+    const col = colorOf(run);
 
     ctx3d.strokeStyle = col;
-    ctx3d.lineWidth = 2.4;
-    ctx3d.setLineDash(m.dash);
+    ctx3d.lineWidth = 3 * DPR;
+    ctx3d.setLineDash(methodById(run.method).dash);
     ctx3d.beginPath();
 
     let lastP = null;
@@ -603,10 +728,10 @@ function draw3DSurface() {
     // Текущая точка («шарик» на поверхности)
     if (lastP) {
       ctx3d.beginPath();
-      ctx3d.arc(lastP.px, lastP.py, 5.5, 0, Math.PI * 2);
+      ctx3d.arc(lastP.px, lastP.py, 5.5 * DPR, 0, Math.PI * 2);
       ctx3d.fillStyle = col;
       ctx3d.fill();
-      ctx3d.lineWidth = 1.8;
+      ctx3d.lineWidth = 1.8 * DPR;
       ctx3d.strokeStyle = token('--nn-surface');
       ctx3d.stroke();
     }
@@ -618,17 +743,17 @@ function drawField() {
     $('iterBadge').textContent = `шаг ${Math.min(state.steps, state.maxSteps)} / ${state.maxSteps}`;
     return;
   }
-  fctx.drawImage(staticCv, 0, 0);
+  fctx.drawImage(staticCv, 0, 0, W, H);
 
-  // траектории
-  for (const m of METHODS) {
-    if (!active[m.id]) continue;
-    const st = state.methods[m.id];
-    const col = colorOf(m);
+  // Независимые траектории с собственными стартами и текущими точками.
+  for (const run of state.runs) {
+    if (!run.enabled) continue;
+    const st = run.st;
+    const col = colorOf(run);
     fctx.strokeStyle = col;
-    fctx.lineWidth = 1.6;
-    fctx.globalAlpha = 0.85;
-    fctx.setLineDash(m.dash);
+    fctx.lineWidth = run.id === state.selectedRunId ? 3 * DPR : 2.4 * DPR;
+    fctx.globalAlpha = 1;
+    fctx.setLineDash(methodById(run.method).dash);
     fctx.lineJoin = 'round';
     fctx.beginPath();
     const path = st.path;
@@ -640,27 +765,24 @@ function drawField() {
     }
     fctx.stroke();
     fctx.setLineDash([]);
-    fctx.globalAlpha = 1;
 
-    // текущая точка
     fctx.beginPath();
-    fctx.arc(px, py, 4.5, 0, 2 * Math.PI);
+    fctx.arc(px, py, 4.5 * DPR, 0, 2 * Math.PI);
     fctx.fillStyle = st.status === 'run' ? col : token('--nn-surface');
     fctx.fill();
-    fctx.lineWidth = 1.5;
+    fctx.lineWidth = 1.8 * DPR;
+    fctx.strokeStyle = col;
+    fctx.stroke();
+
+    const [sx, sy] = toPx(run.start[0], run.start[1]);
+    fctx.beginPath();
+    fctx.arc(sx, sy, 6 * DPR, 0, 2 * Math.PI);
+    fctx.fillStyle = token('--nn-surface');
+    fctx.fill();
+    fctx.lineWidth = 2 * DPR;
     fctx.strokeStyle = col;
     fctx.stroke();
   }
-
-  // стартовая точка
-  const [sx, sy] = toPx(state.start[0], state.start[1]);
-  fctx.beginPath();
-  fctx.arc(sx, sy, 5, 0, 2 * Math.PI);
-  fctx.fillStyle = token('--nn-surface');
-  fctx.fill();
-  fctx.lineWidth = 2;
-  fctx.strokeStyle = token('--nn-text');
-  fctx.stroke();
 
   $('iterBadge').textContent = `шаг ${Math.min(state.steps, state.maxSteps)} / ${state.maxSteps}`;
 }
@@ -670,41 +792,66 @@ function drawField() {
 const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
 const sup = n => String(n).split('').map(ch => SUP[ch] || ch).join('');
 
+/* «Красивый» шаг делений оси: 1/2/5 × 10^k, чтобы уложиться в ~n делений. */
+function niceStep(span, n = 4) {
+  const raw = span / n;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+
+/* Подпись деления: обычное число, крайние порядки — мантисса × 10^k. */
+function fmtTick(v) {
+  const a = Math.abs(v);
+  if (a === 0) return '0';
+  if (a >= 1e-3 && a < 1e4) return String(parseFloat(v.toPrecision(3)));
+  const e = Math.floor(Math.log10(a));
+  const mant = parseFloat((v / 10 ** e).toFixed(2));
+  return `${mant}·10${sup(e)}`;
+}
+
 function drawLoss() {
   const pad = { l: 46, r: 10, t: 10, b: 22 };
   lctx.clearRect(0, 0, LW, LH);
   lctx.fillStyle = token('--nn-surface');
   lctx.fillRect(0, 0, LW, LH);
 
-  // диапазон по y: log10(f), ограничения по всем активным
+  // Общий диапазон по всем включённым траекториям, линейная шкала от нуля.
   let lo = Infinity, hi = -Infinity;
-  for (const m of METHODS) {
-    if (!active[m.id]) continue;
-    for (const v of state.methods[m.id].fh) {
+  for (const run of state.runs) {
+    if (!run.enabled) continue;
+    for (const v of run.st.fh) {
       if (Number.isFinite(v)) {
-        const t = Math.log10(Math.max(v, 1e-12));
-        if (t < lo) lo = t; if (t > hi) hi = t;
+        if (v < lo) lo = v; if (v > hi) hi = v;
       }
     }
   }
-  if (!Number.isFinite(lo)) { lo = -1; hi = 1; }
-  if (hi - lo < 0.5) { const c = (hi + lo) / 2; lo = c - 1; hi = c + 1; }
+  if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+  if (lo >= 0) lo = 0; else if (hi <= 0) hi = 0;
+  if (hi - lo <= 0) hi = lo + 1;
+  const dStep = niceStep(hi - lo);
+  lo = Math.floor(lo / dStep) * dStep;
+  hi = Math.ceil(hi / dStep) * dStep;
 
   const x0 = pad.l, x1 = LW - pad.r, y0 = pad.t, y1 = LH - pad.b;
   const toX = i => x0 + (x1 - x0) * i / state.maxSteps;
-  const toY = t => y1 - (t - lo) / (hi - lo) * (y1 - y0);
+  const toY = v => y1 - (v - lo) / (hi - lo) * (y1 - y0);
 
-  // сетка: целые декады
+  // сетка: круглые деления
   lctx.font = '10px Inter, system-ui, sans-serif';
   lctx.textAlign = 'right';
   lctx.textBaseline = 'middle';
-  for (let d = Math.ceil(lo); d <= Math.floor(hi); d++) {
-    const py = toY(d);
+  const n = Math.round((hi - lo) / dStep);
+  for (let k = 0; k <= n; k++) {
+    const v = lo + k * dStep, py = toY(v);
     lctx.strokeStyle = token('--nn-border');
     lctx.beginPath(); lctx.moveTo(x0, py); lctx.lineTo(x1, py); lctx.stroke();
     lctx.fillStyle = token('--nn-text-muted');
-    lctx.fillText('10' + sup(d), x0 - 5, py);
+    lctx.fillText(fmtTick(v), x0 - 5, py);
   }
+  // ось y
+  lctx.strokeStyle = token('--nn-border-strong');
+  lctx.beginPath(); lctx.moveTo(x0, y0); lctx.lineTo(x0, y1); lctx.stroke();
   // ось x
   lctx.strokeStyle = token('--nn-border-strong');
   lctx.beginPath(); lctx.moveTo(x0, y1); lctx.lineTo(x1, y1); lctx.stroke();
@@ -717,20 +864,20 @@ function drawLoss() {
   }
   lctx.fillText('шаг', (x0 + x1) / 2, y1 + 13);
 
-  // линии методов
-  for (const m of METHODS) {
-    if (!active[m.id]) continue;
-    const fh = state.methods[m.id].fh;
+  // Линии траекторий.
+  for (const run of state.runs) {
+    if (!run.enabled) continue;
+    const fh = run.st.fh;
     if (fh.length === 0) continue;
-    lctx.strokeStyle = colorOf(m);
-    lctx.lineWidth = 1.5;
-    lctx.setLineDash(m.dash);
+    lctx.strokeStyle = colorOf(run);
+    lctx.lineWidth = 2.2;
+    lctx.setLineDash(methodById(run.method).dash);
     lctx.beginPath();
     let started = false;
     for (let i = 0; i < fh.length; i++) {
       const v = fh[i];
       if (!Number.isFinite(v)) continue;
-      const px = toX(i + 1), py = toY(Math.log10(Math.max(v, 1e-12)));
+      const px = toX(i + 1), py = toY(v);
       if (!started) { lctx.moveTo(px, py); started = true; } else lctx.lineTo(px, py);
     }
     lctx.stroke();
@@ -745,46 +892,42 @@ const STATUS_CLS = { run: 'st-run', done: 'st-done', div: 'st-div', max: 'st-max
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toPrecision(d) : '—';
 
 function updateTable() {
-  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
-  const st = state.methods[m.id];
-  const card = $('statusCard');
-  if (!card || !st) return;
-
-  // Обновляем цветовой класс карточки (m-sgd, m-adam и т.д.)
-  card.className = 'card ' + m.cls;
-
-  if ($('stMethod')) $('stMethod').textContent = m.name;
-  if ($('stSteps'))  $('stSteps').textContent  = String(st.path.length - 1);
-
-  const fv = state.S.f(st.x, st.y);
-  if ($('stF'))  $('stF').textContent  = fmt(fv);
-  if ($('stXY')) $('stXY').textContent = `(${fmt(st.x, 3)}, ${fmt(st.y, 3)})`;
-
-  if ($('stStatus')) {
-    $('stStatus').className = STATUS_CLS[st.status];
-    $('stStatus').textContent = STATUS_RU[st.status];
+  const host = $('statusList');
+  if (!host) return;
+  host.replaceChildren();
+  for (const run of state.runs) {
+    const st = run.st;
+    const fv = state.S.f(st.x, st.y);
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'status-item' + (run.id === state.selectedRunId ? ' selected' : '') + (run.enabled ? '' : ' off');
+    item.dataset.runId = run.id;
+    item.style.setProperty('--m', `var(${run.color})`);
+    item.innerHTML = `
+      <span class="status-item-title"><i class="m-dot"></i><b>${run.name}</b><span>${st.path.length - 1} шаг.</span></span>
+      <span class="status-item-meta"><span>f = ${fmt(fv)}</span><span class="${STATUS_CLS[st.status]}">${STATUS_RU[st.status]}</span></span>
+    `;
+    host.appendChild(item);
   }
-    renderStepsDrawer();
-
+  renderStepsDrawer();
 }
+
 function renderStepsDrawer() {
   const drawer = $('stepsDrawer');
   const tbody = $('stepsTableBody');
   if (!drawer || !drawer.classList.contains('open') || !tbody) return;
 
-  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
-  const st = state.methods[m.id];
-  if (!st) return;
-
+  const run = selectedRun();
+  if (!run) return;
+  const st = run.st;
   const totalSteps = st.path.length - 1;
-  if ($('stepsDrawerTitle')) $('stepsDrawerTitle').textContent = `📋 Шаги: ${m.name}`;
+  if ($('stepsDrawerTitle')) $('stepsDrawerTitle').textContent = `Шаги: ${run.name}`;
   if ($('stepsDrawerBadge')) $('stepsDrawerBadge').textContent = `${totalSteps} шагов`;
 
   tbody.innerHTML = '';
   for (let i = 0; i < st.path.length; i++) {
     const [px, py] = st.path[i];
     const fv = i === 0 ? state.S.f(px, py) : st.fh[i - 1];
-
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td style="color:var(--nn-text-muted);font-weight:600">${i}</td>
@@ -798,25 +941,36 @@ function renderStepsDrawer() {
 
 /* ---------- Управление ---------- */
 
+function resetRun(run, keepStart = true) {
+  if (!keepStart) run.start = state.S.start.slice();
+  run.st = initState(methodById(run.method), run.start[0], run.start[1]);
+}
+
+function refreshView() {
+  state.steps = Math.max(0, ...state.runs.map(run => run.st.path.length - 1));
+  drawField();
+  drawLoss();
+  updateTable();
+  syncLegend();
+  scheduleMemory();
+}
+
 function resetAll(keepStart = true) {
-  if (!keepStart) state.start = state.S.start.slice();
-  for (const m of METHODS) state.methods[m.id] = initState(m, state.start[0], state.start[1]);
-  state.steps = 0;
-  drawField(); drawLoss(); updateTable();
-  $('x0').value = fmt(state.start[0], 4);
-  $('y0').value = fmt(state.start[1], 4);
+  for (const run of state.runs) resetRun(run, keepStart);
+  refreshView();
 }
 
 function setRunning(on) {
   state.running = on;
-  $('btnRun').textContent = on ? '⏸ Пауза' : '▶ Запуск';
+  $('btnRun').textContent = on ? '⏸ Пауза' : '▶ Пуск';
+  scheduleMemory();
 }
 
 function frame() {
   if (state.running) {
     const did = advance(state.perFrame);
     if (!did || !anyRunning()) setRunning(false);
-    drawField(); drawLoss(); updateTable();
+    refreshView();
   }
   requestAnimationFrame(frame);
 }
@@ -832,17 +986,50 @@ function fmtParam(kind, v) {
   return String(Math.round(v * 1000) / 1000);
 }
 
+function renderLegend() {
+  const host = $('legend');
+  host.replaceChildren();
+  for (const run of state.runs) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'item';
+    item.dataset.runId = run.id;
+    item.style.setProperty('--m', `var(${run.color})`);
+    item.textContent = run.name;
+    host.appendChild(item);
+  }
+  syncLegend();
+}
+
 function syncLegend() {
   document.querySelectorAll('.legend .item').forEach(el => {
-    const m = METHODS.find(x => el.classList.contains(x.cls));
-    if (m) el.classList.toggle('off', !active[m.id]);
+    const run = state.runs.find(item => item.id === el.dataset.runId);
+    el.classList.toggle('off', !run?.enabled);
+    el.classList.toggle('selected', run?.id === state.selectedRunId);
+    el.setAttribute('aria-pressed', String(run?.id === state.selectedRunId));
+  });
+  document.querySelectorAll('.run-card').forEach(card => {
+    const run = state.runs.find(item => item.id === card.dataset.runId);
+    if (!run) return;
+    card.classList.toggle('off', !run.enabled);
+    card.querySelector('.run-summary > span').textContent = run.enabled ? `${run.st.path.length - 1} шаг.` : 'выкл.';
   });
 }
 
-function bindParam(m, p, wrap) {
+function selectRun(id) {
+  if (!state.runs.some(run => run.id === id)) return;
+  state.selectedRunId = id;
+  document.querySelectorAll('.run-card').forEach(card => {
+    const selected = card.dataset.runId === id;
+    card.classList.toggle('selected', selected);
+    if (selected) card.open = true;
+  });
+  refreshView();
+}
+
+function bindParam(run, p, wrap) {
   const group = document.createElement('div');
   group.className = 'param-group';
-
   const label = document.createElement('span');
   label.className = 'label';
   label.textContent = p.label;
@@ -850,78 +1037,189 @@ function bindParam(m, p, wrap) {
 
   const select = document.createElement('select');
   select.className = 'param-select';
-
+  select.dataset.param = p.key;
   for (const val of p.options) {
     const opt = document.createElement('option');
     opt.value = String(val);
     opt.textContent = fmtParam(p.kind, val);
-    if (val === settings[m.id][p.key]) opt.selected = true;
+    opt.selected = val === run.params[p.key];
     select.appendChild(opt);
   }
-
   select.addEventListener('change', () => {
-    settings[m.id][p.key] = parseFloat(select.value);
+    run.params[p.key] = parseFloat(select.value);
     setRunning(false);
-    resetAll(true);
+    resetRun(run);
+    refreshView();
   });
-
   group.appendChild(select);
   wrap.appendChild(group);
 }
 
-function renderMethodParams() {
-  const pw = $('methodParams');
-  if (!pw) return;
-  pw.innerHTML = '';
-  const m = METHODS.find(x => x.id === state.method) || METHODS[0];
-  pw.className = 'method-params-box ' + m.cls;
-  for (const p of m.params) bindParam(m, p, pw);
-}
+function buildTrajectoryCards() {
+  const host = $('trajectories');
+  const openIds = new Set([...host.querySelectorAll('.run-card')].filter(card => card.open).map(card => card.dataset.runId));
+  host.replaceChildren();
 
-function buildMethodCards() {
-  const host = $('methods');
-  host.innerHTML = '';
-
-  // Инициализация настроек по умолчанию и выбор только одного активного метода
-  for (const m of METHODS) {
-    settings[m.id] = {};
-    for (const p of m.params) settings[m.id][p.key] = p.def;
-    active[m.id] = (m.id === state.method);
-  }
-
-  // Кнопки выбора алгоритма (как с поверхностями)
-  const chipsWrap = document.createElement('div');
-  chipsWrap.className = 'chips';
-  chipsWrap.id = 'methodChips';
-
-  for (const m of METHODS) {
-    const chip = document.createElement('span');
-    chip.className = 'chip ' + m.cls + (m.id === state.method ? ' active' : '');
-    chip.innerHTML = `<i class="chip-dot"></i>${m.name}`;
-    chip.addEventListener('click', () => {
-      if (state.method === m.id) return;
-      state.method = m.id;
-      for (const x of METHODS) active[x.id] = (x.id === m.id);
-
-      chipsWrap.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-
-      renderMethodParams();
-      syncLegend();
-      setRunning(false);
-      resetAll(true);
+  for (const run of state.runs) {
+    const m = methodById(run.method);
+    const card = document.createElement('details');
+    card.className = 'run-card' + (run.id === state.selectedRunId ? ' selected' : '');
+    card.dataset.runId = run.id;
+    card.open = run.id === state.selectedRunId || openIds.has(run.id);
+    card.style.setProperty('--m', `var(${run.color})`);
+    card.addEventListener('toggle', () => {
+      if (card.open && state.selectedRunId !== run.id) selectRun(run.id);
     });
-    chipsWrap.appendChild(chip);
+
+    const summary = document.createElement('summary');
+    summary.className = 'run-summary';
+    summary.innerHTML = `<i class="m-dot"></i><b>${run.name}</b><span>${run.enabled ? `${run.st.path.length - 1} шаг.` : 'выкл.'}</span>`;
+    card.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'run-body';
+    card.appendChild(body);
+
+    const methodGroup = document.createElement('div');
+    methodGroup.className = 'param-group';
+    methodGroup.innerHTML = '<span class="label">Метод</span>';
+    const methodSelect = document.createElement('select');
+    methodSelect.className = 'param-select run-method';
+    for (const method of METHODS) {
+      const option = document.createElement('option');
+      option.value = method.id;
+      option.textContent = method.name;
+      option.selected = method.id === run.method;
+      methodSelect.appendChild(option);
+    }
+    methodSelect.addEventListener('change', () => {
+      run.method = methodSelect.value;
+      run.params = defaultParams(methodById(run.method));
+      setRunning(false);
+      resetRun(run);
+      normalizeRunNames();
+      buildTrajectoryCards();
+      renderLegend();
+      refreshView();
+    });
+    methodGroup.appendChild(methodSelect);
+    body.appendChild(methodGroup);
+
+    const enabledLabel = document.createElement('label');
+    enabledLabel.className = 'run-enabled';
+    const enabled = document.createElement('input');
+    enabled.type = 'checkbox';
+    enabled.checked = run.enabled;
+    enabled.addEventListener('change', () => {
+      run.enabled = enabled.checked;
+      if (!run.enabled) setRunning(false);
+      buildTrajectoryCards();
+      refreshView();
+    });
+    enabledLabel.append(enabled, document.createTextNode(' участвует в общем запуске'));
+    body.appendChild(enabledLabel);
+
+    const params = document.createElement('div');
+    params.className = 'method-params-box';
+    for (const p of m.params) bindParam(run, p, params);
+    body.appendChild(params);
+
+    const startGroup = document.createElement('div');
+    startGroup.className = 'param-group run-start';
+    startGroup.innerHTML = '<span class="label">Стартовая точка (x, y)</span>';
+    const startRow = document.createElement('div');
+    startRow.className = 'param-row';
+    const startInputs = run.start.map((value, axis) => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'param-input';
+      input.dataset.axis = String(axis);
+      input.value = fmt(value, 4);
+      input.setAttribute('aria-label', axis === 0 ? 'Старт x' : 'Старт y');
+      input.addEventListener('change', () => {
+        const values = startInputs.map(el => parseFloat(String(el.value).replace(',', '.')));
+        if (!values.every(Number.isFinite)) return;
+        run.start = values;
+        setRunning(false);
+        resetRun(run);
+        refreshView();
+      });
+      startRow.appendChild(input);
+      return input;
+    });
+    startGroup.appendChild(startRow);
+    body.appendChild(startGroup);
+
+    const sigmaGroup = document.createElement('div');
+    sigmaGroup.className = 'param-group';
+    sigmaGroup.innerHTML = '<span class="label">Шум градиента (доля от |∇f|)</span>';
+    const sigma = document.createElement('select');
+    sigma.className = 'param-select run-sigma';
+    for (const value of SIGMA_OPTIONS) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = value === 0 ? '0 — точный градиент' : String(value);
+      option.selected = value === run.sigma;
+      sigma.appendChild(option);
+    }
+    sigma.addEventListener('change', () => {
+      run.sigma = parseFloat(sigma.value);
+      setRunning(false);
+      resetRun(run);
+      refreshView();
+    });
+    sigmaGroup.appendChild(sigma);
+    body.appendChild(sigmaGroup);
+
+    const actions = document.createElement('div');
+    actions.className = 'run-actions';
+    const colorButton = document.createElement('button');
+    colorButton.type = 'button';
+    colorButton.className = 'btn';
+    colorButton.textContent = 'Цвет';
+    colorButton.addEventListener('click', () => {
+      const index = RUN_COLORS.indexOf(run.color);
+      run.color = RUN_COLORS[(index + 1) % RUN_COLORS.length];
+      buildTrajectoryCards();
+      renderLegend();
+      refreshView();
+    });
+    const duplicateButton = document.createElement('button');
+    duplicateButton.type = 'button';
+    duplicateButton.className = 'btn';
+    duplicateButton.textContent = 'Копировать';
+    duplicateButton.disabled = state.runs.length >= MAX_RUNS;
+    duplicateButton.addEventListener('click', () => {
+      const copy = createRun(run.method, run.start, state.runs.length);
+      copy.params = { ...run.params };
+      copy.sigma = run.sigma;
+      state.runs.splice(state.runs.indexOf(run) + 1, 0, copy);
+      state.selectedRunId = copy.id;
+      normalizeRunNames();
+      buildTrajectoryCards();
+      renderLegend();
+      refreshView();
+    });
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'btn run-remove';
+    removeButton.textContent = 'Удалить';
+    removeButton.disabled = state.runs.length === 1;
+    removeButton.addEventListener('click', () => {
+      setRunning(false);
+      state.runs = state.runs.filter(item => item.id !== run.id);
+      if (state.selectedRunId === run.id) state.selectedRunId = state.runs[0].id;
+      normalizeRunNames();
+      buildTrajectoryCards();
+      renderLegend();
+      refreshView();
+    });
+    actions.append(colorButton, duplicateButton, removeButton);
+    body.appendChild(actions);
+    host.appendChild(card);
   }
-  host.appendChild(chipsWrap);
 
-  // Контейнер параметров выбранного алгоритма
-  const paramsBox = document.createElement('div');
-  paramsBox.id = 'methodParams';
-  host.appendChild(paramsBox);
-
-  renderMethodParams();
-  syncLegend();
+  $('btnAddRun').disabled = state.runs.length >= MAX_RUNS;
 }
 
 
@@ -941,6 +1239,7 @@ function buildSurfaceChips() {
       $('surfaceInfo').textContent = S.info;
       buildStatic();
       resetAll(false);
+      buildTrajectoryCards();
       setRunning(false);
     });
     host.appendChild(chip);
@@ -950,72 +1249,24 @@ function buildSurfaceChips() {
 }
 
 function initControls() {
-  const bindSelectOrRange = (elId, numId, apply) => {
-    const el = $(elId);
-    const num = $(numId);
-    if (!el) return;
-
-    const handleUpdate = () => {
-      const v = parseFloat(String(el.value).replace(',', '.'));
-      if (Number.isFinite(v)) {
-        if (num) num.value = el.value;
-        apply(v);
-      }
-    };
-
-    el.addEventListener('input', handleUpdate);
-    el.addEventListener('change', handleUpdate);
-
-    if (num) {
-      num.value = el.value;
-      num.addEventListener('change', () => {
-        const v = parseFloat(String(num.value).replace(',', '.'));
-        if (Number.isFinite(v)) {
-          el.value = v;
-          apply(v);
-        }
-      });
-    }
-
-    handleUpdate();
-  };
-
-  bindSelectOrRange('sigma', 'sigmaNum', v => {
-    state.sigma = v;
-  });
-
-  bindSelectOrRange('perFrame', 'perFrameNum', v => {
-    state.perFrame = Math.max(1, Math.round(v));
+  const perFrameEl = $('perFrameSel');
+  perFrameEl.value = String(state.perFrame);
+  perFrameEl.addEventListener('change', () => {
+    state.perFrame = parseInt(perFrameEl.value, 10) || 1;
+    scheduleMemory();
   });
 
   const maxStepsEl = $('maxSteps');
-  if (maxStepsEl) {
-    maxStepsEl.addEventListener('change', () => {
-      state.maxSteps = parseInt(maxStepsEl.value, 10) || 2000;
-      for (const m of METHODS) {
-        const st = state.methods[m.id];
-        if (!st) continue;
-        if (st.status === 'max' && st.path.length - 1 < state.maxSteps) st.status = 'run';
-        if (st.status === 'run' && st.path.length - 1 >= state.maxSteps) st.status = 'max';
-      }
-      drawField();
-      drawLoss();
-      updateTable();
-    });
-  }
-
-  const applyStart = () => {
-    const x = parseFloat(String($('x0').value).replace(',', '.'));
-    const y = parseFloat(String($('y0').value).replace(',', '.'));
-    if (Number.isFinite(x) && Number.isFinite(y)) {
-      state.start = [x, y];
-      setRunning(false);
-      resetAll(true);
+  maxStepsEl.value = String(state.maxSteps);
+  maxStepsEl.addEventListener('change', () => {
+    state.maxSteps = parseInt(maxStepsEl.value, 10) || 200;
+    for (const run of state.runs) {
+      const st = run.st;
+      if (st.status === 'max' && st.path.length - 1 < state.maxSteps) st.status = 'run';
+      if (st.status === 'run' && st.path.length - 1 >= state.maxSteps) st.status = 'max';
     }
-  };
-
-  if ($('x0')) $('x0').addEventListener('change', applyStart);
-  if ($('y0')) $('y0').addEventListener('change', applyStart);
+    refreshView();
+  });
 
   if (cvField) {
     cvField.addEventListener('click', e => {
@@ -1023,11 +1274,36 @@ function initControls() {
       const px = ((e.clientX - rect.left) * W) / rect.width;
       const py = ((e.clientY - rect.top) * H) / rect.height;
       const [wx, wy] = toWorld(px, py);
-      state.start = [wx, wy];
+      const run = selectedRun();
+      run.start = [wx, wy];
       setRunning(false);
-      resetAll(true);
+      resetRun(run);
+      buildTrajectoryCards();
+      refreshView();
     });
   }
+
+  $('btnAddRun').addEventListener('click', () => {
+    if (state.runs.length >= MAX_RUNS) return;
+    const method = METHODS[state.runs.length % METHODS.length];
+    const run = createRun(method.id, state.S.start, state.runs.length);
+    state.runs.push(run);
+    state.selectedRunId = run.id;
+    normalizeRunNames();
+    buildTrajectoryCards();
+    renderLegend();
+    refreshView();
+  });
+
+  $('statusList').addEventListener('click', event => {
+    const item = event.target.closest('.status-item');
+    if (item) selectRun(item.dataset.runId);
+  });
+
+  $('legend').addEventListener('click', event => {
+    const item = event.target.closest('.item');
+    if (item) selectRun(item.dataset.runId);
+  });
 
   if ($('btnRun')) {
     $('btnRun').addEventListener('click', () => {
@@ -1040,9 +1316,7 @@ function initControls() {
     $('btnStep').addEventListener('click', () => {
       setRunning(false);
       advance(1);
-      drawField();
-      drawLoss();
-      updateTable();
+      refreshView();
     });
   }
 
@@ -1059,11 +1333,14 @@ function initControls() {
       const [xmin, ymin, xmax, ymax] = state.S.dom;
       const w = xmax - xmin;
       const h = ymax - ymin;
-      state.start = [
+      const run = selectedRun();
+      run.start = [
         xmin + w * (0.1 + 0.8 * Math.random()),
         ymin + h * (0.1 + 0.8 * Math.random())
       ];
-      resetAll(true);
+      resetRun(run);
+      buildTrajectoryCards();
+      refreshView();
     });
   }
 
@@ -1110,7 +1387,7 @@ function initControls() {
       if ($('fieldHint')) {
         $('fieldHint').textContent = mode === '3d'
           ? 'Зажмите левую кнопку мыши для вращения поверхности, колесо мыши — зум.'
-          : 'Клик по полю — новая стартовая точка. Изменение старта или поверхности сбрасывает траекторию.';
+          : 'Клик по полю меняет старт выбранной траектории. Каждая траектория настраивается и сбрасывается независимо.';
       }
       drawField();
     });
@@ -1158,11 +1435,14 @@ function initControls() {
 
 
 function init() {
-  buildMethodCards();
+  loadMemory();
   buildSurfaceChips();
+  buildTrajectoryCards();
+  renderLegend();
   initControls();
   buildStatic();
-  resetAll(false);
+  refreshView();
+  window.addEventListener('pagehide', saveMemory);
   requestAnimationFrame(frame);
 }
 
