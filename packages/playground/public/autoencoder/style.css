@@ -18,8 +18,9 @@ body {
 
 .topbar {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
   padding: 0.75rem 1.5rem;
   background: var(--nn-surface);
   border-bottom: 1px solid var(--nn-border);
@@ -46,7 +47,28 @@ body {
   .topbar-title .subtitle { display: none; }
 }
 /* #embedded: страницу открывает каталог, и шапка живёт у него. */
-.embedded .topbar { display: none; }
+/* Когда инструменты переехали в шапку каталога, своя пуста. */
+.embedded.in-catalog .topbar { display: none; }
+/* Слои выбранной модели — переключателями в шапке. */
+.topbar-tools { flex: 1 1 100%; }
+.topbar-tools .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.topbar-tools .check { padding: 0; }
+.topbar-tools .btn { padding: 4px 10px; }
+
+/* Обучение в шапке: кнопки одной строкой, рядом — номер шага. */
+.topbar-tools .train {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.topbar-tools .train .btn-row { margin-top: 0; }
+.topbar-tools .train .status { margin: 0; white-space: nowrap; }
 
 /* ===== Рабочая область ===== */
 
@@ -90,7 +112,7 @@ body {
    и показателями — всё в одной строке, без прокрутки на широком экране. */
 .plots {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(290px, 0.62fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 0.6fr);
   gap: 16px;
   align-items: start;
   min-width: 0;
@@ -101,9 +123,9 @@ body {
   gap: 16px;
   min-width: 0;
 }
-/* Уже 1400px плоскости в трёх колонках слишком малы: график и показатели
+/* Уже 1000px плоскости в трёх колонках слишком малы: график и показатели
    переходят под них. */
-@media (max-width: 1400px) {
+@media (max-width: 1000px) {
   .plots { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .side {
     grid-column: 1 / -1;
@@ -176,12 +198,21 @@ canvas {
   cursor: pointer;
 }
 
-/* Карточки выбранной модели под карточкой «Данные». */
-.cards {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+/* Случайные точки модели — одной строкой внизу карточки «Данные». */
+.samples-row {
+  display: grid;
+  grid-template-columns: 1fr 64px auto;
+  align-items: center;
+  gap: 8px;
 }
+.samples-row .label {
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+.samples-row .param-select { width: 64px; padding: 4px 6px; }
+.samples-row .btn { padding: 4px 10px; }
+
 /* Переключатель моделей: две кнопки на всю ширину карточки «Модель». */
 .model-switch { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 16px; }
 .model-params .arch { margin-top: 0; }

@@ -13,7 +13,7 @@ const CONTOUR_SEGMENTS = [
   [L, B], [T, B], [L, T, R, B], [R, B], [L, R], [T, R], [L, T], null,
 ];
 
-/** Пунктир априора и контуров 2σ, 3σ. */
+/** Пунктир N(0, I) и контуров 2σ, 3σ. */
 export const DASH = [5, 4];
 
 export function createPlane(canvas, { r = 4, axisLabels = ['x₁', 'x₂'] } = {}) {
@@ -51,7 +51,7 @@ export function createPlane(canvas, { r = 4, axisLabels = ['x₁', 'x₂'] } = {
 }
 
 // Скрытая прямая: ось внизу, над неё опираются кривые плотностей; коды,
-// интервалы и точки из априора лежат на самой оси и рядом с ней.
+// интервалы и случайные точки лежат на самой оси и рядом с ней.
 export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
   const ctx = canvas.getContext('2d');
   const line = {
@@ -74,7 +74,7 @@ export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
       line.size = size;
       line.axis = size * 0.82;     // ось z₁
       line.base = size * 0.82 - 26; // основание кривых плотности
-      line.top = size * 0.12;      // вершина кривой априора
+      line.top = size * 0.12;      // вершина кривой N(0, 1)
       return size;
     },
     /** Координата z → CSS-пиксели на оси. */
@@ -89,7 +89,7 @@ export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
   return line;
 }
 
-/** Ось z₁ с делениями и интервалы априора N(0, 1): ±1σ, ±2σ, ±3σ. */
+/** Ось z₁ с делениями и интервалы N(0, 1): ±1σ, ±2σ, ±3σ. */
 export function drawLineFrame(line) {
   const { ctx, r, size } = line;
   ctx.lineWidth = 1;
@@ -121,7 +121,7 @@ export function drawLineFrame(line) {
   for (let s = 1; s <= 3; s++) {
     for (const sign of [-1, 1]) {
       const [qx] = line.px(sign * s);
-      // Выше ряда точек из априора (он идёт сразу над основанием кривых).
+      // Выше ряда случайных точек (он идёт сразу над основанием кривых).
       drawLabel(line, `${s}σ`, qx, line.base - 9, { color: token('--nn-accent'), size: 10 });
     }
   }

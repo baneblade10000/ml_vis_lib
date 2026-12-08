@@ -192,7 +192,7 @@ export function massLevels(mix, masses, { samples = 20000, rng } = {}) {
   return masses.map(mass => ({ mass, level: dens[Math.min(samples - 1, Math.floor((1 - mass) * samples))] }));
 }
 
-/** n точек из стандартной нормальной dim-мерной — априора скрытого кода. */
+/** n точек из стандартной нормальной dim-мерной — распределения скрытого кода. */
 export function samplePrior(n, rng, dim = 2) {
   const Z = new Float64Array(dim * n);
   for (let i = 0; i < dim * n; i++) Z[i] = randn(rng);

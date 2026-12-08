@@ -21,9 +21,11 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
     <h1>Автоэнкодеры и VAE</h1>
     <span class="subtitle">p(x), z, q(z|x), N(0, I)</span>
   </div>
+  <!-- Слои выбранной модели строит main.js -->
+  <div class="topbar-tools" id="layerTools"></div>
 </header>
 
-<!-- Каркас одного рабочего места: параметры модели строит main.js по переключателю -->
+<!-- Каркас одного рабочего места: части выбранной модели строит main.js -->
 <div class="app" id="app">
   <div class="controls">
     <div class="card">
@@ -46,9 +48,9 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
         </div>
       </div>
       <button class="btn wide" id="btnRegen">🔄 Новая выборка</button>
+      <hr>
+      <div id="dataSamples"></div>
     </div>
-
-    <div class="cards" id="modelCards"></div>
   </div>
 
   <div id="modelPlots"></div>

@@ -26,12 +26,10 @@ const LATENT_GRID = 88;        // сетка плотности кодов
 const LINE_GRID = 256;        // сетка плотности кодов на прямой
 const HEAT_POINTS = 224;       // сколько точек участвует в плотности кодов
 const MASS_FRACTIONS = [0.5, 0.9, 0.99];
-const HIT_SAMPLES = 300;       // точек из априора в доле попаданий
+const HIT_SAMPLES = 300;       // случайных точек в доле попаданий
 const BATCH = 128;
 const TRAIN_BUDGET_MS = 10;    // время обучения на кадр
 const REDRAW_BUDGET_MS = 12;   // дороже — и во время обучения картинка рисуется реже
-const FIRST_RUN_STEPS = 4000;
-const EXTRA_STEPS = 1000;
 const ELLIPSE_POINTS = 160;    // сколько эллипсов q(z|x) рисуется
 // Сглаживание плотности кодов: у AE код — точка, у VAE к σ² добавляется полоса.
 const KDE_BANDWIDTH = { ae: 0.15, vae: 0.05 };
@@ -116,7 +114,7 @@ const LEGEND_DATA = `
   <div class="legend">
     <span class="item"><i class="sw sw-dot"></i>точка x</span>
     <span class="item"><i class="sw sw-ring sw-recon"></i>восстановление x̂</span>
-    <span class="item"><i class="sw sw-diamond"></i>точка из априора N(0, I)</span>
+    <span class="item"><i class="sw sw-diamond"></i>случайная точка N(0, I)</span>
     <span class="item"><i class="sw sw-dot sw-selected"></i>выбранная точка</span>
     <span class="item"><i class="sw sw-line"></i>50% · 90% · 99% массы p(x)</span>
   </div>`;
@@ -124,9 +122,9 @@ const LEGEND_DATA = `
 const LEGEND_LATENT = (isVae, k) => `
   <div class="legend">
     <span class="item"><i class="sw sw-dot"></i>код z</span>
-    <span class="item"><i class="sw sw-dash"></i>априор N(0, I): 1σ, 2σ, 3σ</span>
+    <span class="item"><i class="sw sw-dash"></i>N(0, I): 1σ, 2σ, 3σ</span>
     ${isVae ? '<span class="item"><i class="sw sw-ring sw-q"></i>q(z|x), 1σ</span>' : ''}
-    <span class="item"><i class="sw sw-diamond"></i>точка из априора N(0, I)</span>
+    <span class="item"><i class="sw sw-diamond"></i>случайная точка N(0, I)</span>
     <span class="item" id="${k}-legendHeat"><i class="sw sw-fill"></i>плотность кодов</span>
   </div>`;
 
@@ -187,30 +185,27 @@ function buildWorkbench(wb) {
         <span class="label">Вес KL-слагаемого β</span>
         ${selectHtml(`${k}-beta`, [0.3, 1, 3, 10], p.beta)}
       </div>` : ''}
-      <div class="btn-row">
-        <button class="btn primary" id="${k}-btnRun">⏸ Пауза</button>
-        <button class="btn" id="${k}-btnReset">Сброс</button>
-      </div>
-      <p class="hint status" id="${k}-status"></p>
   </div>
 
-  <div class="cards">
-    <div class="card">
-      <h2>Точки из априора</h2>
-      <div class="param-group">
-        <span class="label">z ~ N(0, I)</span>
-        ${selectHtml(`${k}-nSamples`, [20, 40, 100], wb.nSamples)}
-      </div>
-      <button class="btn accent wide" id="${k}-btnResample">◆ Новые точки</button>
-    </div>
+  <div class="samples-row">
+    <span class="label">Случайные точки N(0, I)</span>
+    ${selectHtml(`${k}-nSamples`, [20, 40, 100], wb.nSamples)}
+    <button class="btn" id="${k}-btnResample">Новые</button>
+  </div>
 
-    <div class="card">
-      <h2>Слои</h2>
-      <label class="check"><input type="checkbox" id="${k}-layRecon" checked> Восстановления x̂</label>
-      ${vae ? `<label class="check"><input type="checkbox" id="${k}-layEllipses" checked> Эллипсы q(z|x)</label>` : ''}
-      <label class="check"><input type="checkbox" id="${k}-layGrid"> Сетка декодера</label>
-      <label class="check"><input type="checkbox" id="${k}-layHeat" checked> Плотности</label>
-      <button class="btn wide" id="${k}-btnView" hidden>↺ Сброс вида</button>
+  <div class="tools">
+    <label class="check"><input type="checkbox" id="${k}-layRecon" checked> Восстановления x̂</label>
+    ${vae ? `<label class="check"><input type="checkbox" id="${k}-layEllipses" checked> Эллипсы q(z|x)</label>` : ''}
+    <label class="check"><input type="checkbox" id="${k}-layGrid"> Сетка декодера</label>
+    <label class="check"><input type="checkbox" id="${k}-layHeat" checked> Плотности</label>
+    <button class="btn" id="${k}-btnView" hidden>↺ Сброс вида</button>
+    <div class="train">
+      <div class="btn-row">
+        <button class="btn" id="${k}-btnReset">Сброс</button>
+        <button class="btn primary" id="${k}-btnRun">Пуск</button>
+        <button class="btn" id="${k}-btnStep">Шаг</button>
+      </div>
+      <p class="hint status" id="${k}-status"></p>
     </div>
   </div>
 
@@ -262,17 +257,24 @@ function buildWorkbench(wb) {
   wb.sceneLatent = createScene($(`${k}-cvLatent`), { r: RANGE });
   wb.lineLatent = createLine($(`${k}-cvLatent`), { r: RANGE });
   wb.els.cvLoss = $(`${k}-cvLoss`);
-  wb.parts = [...wb.host.children];
+  wb.parts = [...wb.host.children];   // параметры, случайные точки, шапка, графики
   renderLatentTexts(wb);
 }
 
-/** Показывает рабочее место модели: его части переезжают со своей страницы на общую. */
+/** Показывает рабочее место модели: его части переезжают со своей страницы в каркас страницы. */
+/** Куда едут слои и кнопки обучения: в шапку каталога, если он её несёт. */
+function toolsHost() {
+  const catalog = window.parent.document.getElementById('viz-page-tools');
+  return catalog ?? $('layerTools');
+}
+
 function selectModel(kind) {
   if (!MODELS[kind]) return;
   state.model = kind;
-  const [params, cards, plots] = WORKBENCHES[kind].parts;
+  const [params, samples, tools, plots] = WORKBENCHES[kind].parts;
   $('modelControls').replaceChildren(params);
-  $('modelCards').replaceChildren(cards);
+  $('dataSamples').replaceChildren(samples);
+  toolsHost().replaceChildren(tools);
   $('modelPlots').replaceChildren(plots);
   document.querySelectorAll('#modelChips .chip').forEach(c => c.classList.toggle('active', c.dataset.model === kind));
   // Холсты при переезде очищаются; наведение принадлежало прежней модели.
@@ -308,10 +310,9 @@ function createWorkbench(kind, host) {
     redrawEvery: 1,
     redrawTick: 0,
     running: false,
-    maxSteps: FIRST_RUN_STEPS,
     history: { mse: [], kl: [], loss: [] },
     ema: { recon: 0, kl: 0, ready: false },
-    // Точки из априора, зонд декодера и всё, что считается по текущей модели.
+    // Случайные точки, зонд декодера и всё, что считается по текущей модели.
     samples: null,
     hitSamples: null,
     probe: null,        // закреплённый кликом z
@@ -346,11 +347,10 @@ function resetModel(wb) {
     latent: wb.params.latent,
     seed: (state.seed * 2 + (wb.kind === 'vae' ? 1 : 0)) >>> 0,
   });
-  wb.maxSteps = FIRST_RUN_STEPS;
   wb.history = { mse: [], kl: [], loss: [] };
   wb.ema = { recon: 0, kl: 0, ready: false };
-  wb.running = true;
-  wb.probe = null;
+  wb.running = false;
+  wb.probe = null
   wb.hoverProbe = null;
   wb.hitSamples = samplePrior(HIT_SAMPLES, mulberry32(state.seed ^ 0x5bd1e995), wb.params.latent);
   resample(wb);
@@ -362,28 +362,15 @@ function resetModel(wb) {
   renderStatus(wb);
 }
 
-/** Новые точки из априора N(0, I) — показываются на обеих плоскостях. */
+/** Новые случайные точки N(0, I) — показываются на обеих плоскостях. */
 function resample(wb) {
   wb.samples = samplePrior(wb.nSamples, mulberry32(Math.floor(Math.random() * 2 ** 31)), wb.params.latent);
   wb.dirty = true;
 }
 
-/** Строка состояния под кнопками: шаг и режим обучения. */
-function statusText(wb) {
-  const step = wb.model ? wb.model.step : 0;
-  return wb.running
-    ? `шаг ${step} / ${wb.maxSteps} · идёт обучение`
-    : step >= wb.maxSteps
-      ? `шаг ${step} · обучение остановлено`
-      : `шаг ${step} / ${wb.maxSteps} · пауза`;
-}
-
 function renderStatus(wb) {
-  wb.els.status.textContent = statusText(wb);
-  const finished = wb.model.step >= wb.maxSteps;
-  $(`${wb.kind}-btnRun`).textContent = wb.running
-    ? '⏸ Пауза'
-    : finished ? `▶ Ещё ${EXTRA_STEPS} шагов` : '▶ Продолжить';
+  wb.els.status.textContent = `шаг ${wb.model ? wb.model.step : 0}`;
+  $(`${wb.kind}-btnRun`).textContent = wb.running ? 'Пауза' : 'Пуск';
 }
 
 function bindWorkbench(wb) {
@@ -405,15 +392,18 @@ function bindWorkbench(wb) {
     onParam('beta');
   }
   $(`${k}-btnRun`).addEventListener('click', () => {
-    if (wb.running) {
-      wb.running = false;
-    } else {
-      if (wb.model.step >= wb.maxSteps) wb.maxSteps += EXTRA_STEPS;
-      wb.running = true;
-    }
+    wb.running = !wb.running;
     wb.statsDirty = true;
     wb.heatDirty = true;
     wb.dirty = true;
+    renderStatus(wb);
+  });
+  // Один шаг с остановкой — как «Шаг» на странице нейронной сети.
+  $(`${k}-btnStep`).addEventListener('click', () => {
+    wb.running = false;
+    trainOne(wb);
+    wb.statsDirty = true;
+    wb.heatDirty = true;
     renderStatus(wb);
   });
   $(`${k}-btnReset`).addEventListener('click', () => resetModel(wb));
@@ -444,32 +434,31 @@ function bindWorkbench(wb) {
 
 /* ---------- Обучение ---------- */
 
-function trainSlice(wb) {
+/** Один шаг обучения: мини-батч, скользящее средние и точка истории каждые 10 шагов. */
+function trainOne(wb) {
   const p = wb.params;
   const w = reconWeight(wb);
   const beta = wb.kind === 'vae' ? p.beta : 0;
-  const t0 = performance.now();
-  const hist = wb.history;
-  while (wb.running) {
-    const out = trainStep(wb.model, state.X, state.n, { lr: p.lr, w, beta, batch: BATCH });
-    // Скользящее среднее по мини-батчам; точка истории — каждые 10 шагов.
-    const e = wb.ema;
-    e.recon = e.ready ? e.recon * 0.9 + out.recon * 0.1 : out.recon;
-    e.kl = e.ready ? e.kl * 0.9 + out.kl * 0.1 : out.kl;
-    e.ready = true;
-    if (wb.model.step % 10 === 0) {
-      hist.mse.push(2 * e.recon);
-      hist.kl.push(e.kl);
-      hist.loss.push(w * e.recon + beta * e.kl);
-    }
-    if (wb.model.step >= wb.maxSteps) {
-      wb.running = false;
-      wb.statsDirty = true;
-      wb.heatDirty = true;
-      renderStatus(wb);
-    }
-    if (performance.now() - t0 > TRAIN_BUDGET_MS) break;
+  const out = trainStep(wb.model, state.X, state.n, { lr: p.lr, w, beta, batch: BATCH });
+  // Скользящее среднее по мини-батчам; точка истории — каждые 10 шагов.
+  const e = wb.ema;
+  e.recon = e.ready ? e.recon * 0.9 + out.recon * 0.1 : out.recon;
+  e.kl = e.ready ? e.kl * 0.9 + out.kl * 0.1 : out.kl;
+  e.ready = true;
+  if (wb.model.step % 10 === 0) {
+    wb.history.mse.push(2 * e.recon);
+    wb.history.kl.push(e.kl);
+    wb.history.loss.push(w * e.recon + beta * e.kl);
   }
+  wb.dirty = true;
+}
+
+/** Шаги, пока не исчерпан бюджет кадра на обучение. */
+function trainSlice(wb) {
+  const t0 = performance.now();
+  do {
+    trainOne(wb);
+  } while (performance.now() - t0 < TRAIN_BUDGET_MS);
 }
 
 /* ---------- Всё, что считается по текущей модели ---------- */
@@ -635,7 +624,7 @@ function drawDecoderGrid(wb, pl) {
   ctx.restore();
 }
 
-/** Точки из априора и зонд декодера на обеих плоскостях. */
+/** Случайные точки и зонд декодера на обеих плоскостях. */
 function drawSamples(wb, pl, coords, stroke) {
   const s = wb.nSamples;
   const size = pl.size;
@@ -655,7 +644,7 @@ function project(pl, coords, i, d) {
     : pl.px(coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]);
 }
 
-function drawProbe(wb, pl, coords, badge, label) {
+function drawProbe(wb, pl, coords) {
   const probe = wb.hoverProbe ?? wb.probe;
   if (!probe) return false;
   // На плоскости данных coords — декодированный образ D(z), и кольцо ставится
@@ -667,11 +656,6 @@ function drawProbe(wb, pl, coords, badge, label) {
   const y = !decoded && probe.length === 1 && probe === wb.hoverProbe ? pl.cursorY : qy;
   drawRing(pl, qx, y, 5.5, token('--nn-accent-hover'), 1.8);
   drawDot(pl, qx, y, 1.5, token('--nn-accent-hover'));
-  if (badge) {
-    // Зонд плоскости — массив [x, y] из plane.world(), сцены — Float64Array.
-    const z = probe.length === 2 ? fmtPair(probe[0], probe[1]) : fmtVec(probe, 0, probe.length);
-    wb.els.badgeLatent.textContent = `${label} = ${z}, D(z) = ${fmtPair(wb.view.probeX[0], wb.view.probeX[1])}`;
-  }
   return true;
 }
 
@@ -732,7 +716,7 @@ function drawLatentPlane(wb) {
   if (wb.layers.heat) drawHeat(pl, wb.latentGrid, LATENT_GRID, PRIOR_LEVELS);
   drawGrid(pl);
 
-  // Априор N(0, I): окружности 1σ, 2σ, 3σ.
+  // N(0, I): окружности 1σ, 2σ, 3σ.
   for (let s = 1; s <= 3; s++) {
     drawCircle(pl, 0, 0, s, { color: accent, alpha: 0.8, width: 1.2, dash: DASH });
   }
@@ -780,7 +764,7 @@ function drawLatentPlane(wb) {
     const [qx, qy] = pl.px(v.mu[2 * hl], v.mu[2 * hl + 1]);
     drawDot(pl, qx, qy, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
   }
-  if (!drawProbe(wb, pl, wb.hoverProbe ?? wb.probe, true, 'z')) {
+  if (!drawProbe(wb, pl, wb.hoverProbe ?? wb.probe)) {
     wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
   }
 }
@@ -802,7 +786,7 @@ function drawInterval(line, mu, sigma, k, dy, { color, alpha = 1, width = 1, das
   ctx.restore();
 }
 
-/** Скрытое пространство ℝ¹: прямая z₁, плотности априора и кодов, коды и точки из априора. */
+/** Скрытое пространство ℝ¹: прямая z₁, плотности N(0, I) и кодов, коды и случайные точки. */
 function drawLatentLine(wb) {
   const ln = wb.lineLatent;
   ln.fit();
@@ -813,14 +797,14 @@ function drawLatentLine(wb) {
   const accent = tokenRgb('--nn-accent');
   const { ctx } = ln;
   drawBackground(ln);
-  // Априор N(0, 1): пунктирная кривая и интервалы ±1σ, ±2σ, ±3σ.
+  // N(0, 1): пунктирная кривая и интервалы ±1σ, ±2σ, ±3σ.
   const prior = new Float64Array(LINE_GRID);
   for (let i = 0; i < LINE_GRID; i++) {
     const z = -RANGE + 2 * RANGE * i / (LINE_GRID - 1);
     prior[i] = PRIOR_PEAK * Math.exp(-0.5 * z * z);
   }
   // Обе кривые — в одном масштабе, по большей из двух вершин: у VAE плотность
-  // кодов бывает выше пика априора, и иначе она обрезалась бы плоскими верхами.
+  // кодов бывает выше пика N(0, 1), и иначе она обрезалась бы плоскими верхами.
   const showHeat = wb.layers.heat;
   let peak = PRIOR_PEAK;
   if (showHeat) {
@@ -875,12 +859,12 @@ function drawLatentLine(wb) {
     const [qx, qy] = ln.px(v.mu[hl]);
     drawDot(ln, qx, qy, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
   }
-  if (!drawProbe(wb, ln, wb.hoverProbe ?? wb.probe, true, 'z')) {
+  if (!drawProbe(wb, ln, wb.hoverProbe ?? wb.probe)) {
     wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
   }
 }
 
-/** Скрытое пространство ℝ³: сферы априора, коды, эллипсоиды q(z|x) и точки из априора. */
+/** Скрытое пространство ℝ³: сферы N(0, I), коды, эллипсоиды q(z|x) и случайные точки. */
 function drawLatentScene(wb) {
   const sc = wb.sceneLatent;
   sc.fit();
@@ -891,7 +875,7 @@ function drawLatentScene(wb) {
   const accent = tokenRgb('--nn-accent');
   drawBackground(sc);
   drawSceneFrame(sc);
-  // Априор N(0, I₃): сферы 1σ, 2σ, 3σ; в ортографической проекции — окружности.
+  // N(0, I₃): сферы 1σ, 2σ, 3σ; в ортографической проекции — окружности.
   for (let s = 1; s <= 3; s++) {
     drawSphere(sc, s, { color: accent, alpha: 0.8, width: 1.2, dash: DASH });
   }
@@ -951,7 +935,7 @@ function drawLatentScene(wb) {
     const [px, py] = at(hl);
     drawDot(sc, px, py, 5, token('--nn-yellow'), { stroke: ink, width: 1.6 });
   }
-  if (!drawProbe(wb, sc, wb.hoverProbe ?? wb.probe, true, 'z')) {
+  if (!drawProbe(wb, sc, wb.hoverProbe ?? wb.probe)) {
     wb.els.badgeLatent.textContent = vae ? 'q(z|x) = N(μ(x), σ²(x))' : 'z = E(x)';
   }
 }
@@ -1103,7 +1087,7 @@ function renderStats(wb) {
     rows.push(['Среднее σ', fmt(s?.sigma, 3)]);
     rows.push(['Целевая функция ½MSE/σₓ² + β·KL', fmt(s?.loss, 3)]);
   }
-  rows.push(['Точки из априора в области данных', s ? `${Math.round(s.hit * 100)}%` : '—']);
+  rows.push(['Случайные точки в области данных', s ? `${Math.round(s.hit * 100)}%` : '—']);
   wb.els.stats.innerHTML = rows.map(([k, v]) => `<div class="stat-row"><span>${k}</span><b>${v}</b></div>`).join('');
   wb.els.badgeData.textContent = `N = ${state.n} · в области данных ${s ? Math.round(s.hit * 100) + '%' : '—'}`;
 }
@@ -1152,7 +1136,7 @@ function renderWorkbench(wb) {
   else drawLatentPlane(wb);
   drawLossChart(wb);
   renderPoint(wb);
-  wb.els.status.textContent = statusText(wb);
+  wb.els.status.textContent = `шаг ${wb.model.step}`;
 }
 
 /* ---------- Взаимодействие с плоскостями ---------- */
@@ -1329,9 +1313,7 @@ function frame() {
   requestAnimationFrame(frame);
   // Обе модели учатся одновременно, даже когда одна из них не показана.
   for (const wb of workbenches) {
-    if (!wb.running) continue;
-    trainSlice(wb);
-    wb.dirty = true;
+    if (wb.running) trainSlice(wb);
   }
   const wb = WORKBENCHES[state.model];
   if (wb) {
@@ -1380,6 +1362,9 @@ function init() {
   window.addEventListener('resize', markAllDirty);
   document.fonts.ready.then(markAllDirty);
 
+  // #embedded: шапку несёт каталог — своя больше не нужна.
+  document.documentElement.classList.toggle('in-catalog', toolsHost().id === 'viz-page-tools');
+  selectModel('ae');
   selectModel('ae');
   requestAnimationFrame(frame);
 }

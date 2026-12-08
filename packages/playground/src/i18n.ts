@@ -123,7 +123,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     approxTabViz: "Approximation",
     vizAutoencoderPlaygroundTitle: "Autoencoders & VAE",
     vizAutoencoderPlaygroundDescription:
-      "Autoencoder and variational autoencoder on planar distributions: codes and q(z|x) ellipses on the latent plane, the N(0, I) prior, reconstructions and samples from the prior.",
+      "Autoencoder and variational autoencoder on planar distributions: codes and q(z|x) ellipses on the latent plane, the N(0, I) density, reconstructions and random points from N(0, I).",
     vizGradientPlaygroundTitle: "Gradient descent & optimizers",
     vizGradientPlaygroundDescription:
       "Gradient descent, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
@@ -208,7 +208,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     approxTabViz: "Аппроксимация",
     vizAutoencoderPlaygroundTitle: "Автоэнкодеры и VAE",
     vizAutoencoderPlaygroundDescription:
-      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, априор N(0, I), восстановления и точки из априора.",
+      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, плотность N(0, I), восстановления и случайные точки N(0, I).",
     vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
     vizGradientPlaygroundDescription:
       "Gradient descent, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
