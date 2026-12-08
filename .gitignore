@@ -67,3 +67,11 @@ report.md
 
 # Delivered materials as sent (ported copies live in packages/playground/public/)
 /lottery/
+
+# Report materials (not part of the repo): conspectus pages, their style and
+# screenshots, the Word build script and its output, per-page drafts
+notes/pages.*
+notes/pagedoc.sty
+notes/shots/
+scripts/build-pages-docx.py
+/вычислительный граф.pdf
