@@ -145,6 +145,8 @@ function EmbeddedVizPage({ page, backLink }: { page: EmbeddedPage; backLink: Rea
           </div>
         )}
         {header.badge && <span className="viz-page-badge">{header.badge}</span>}
+        {/* A page moves its own controls here over the same-origin frame; React leaves them alone. */}
+        <div id="viz-page-tools" className="viz-page-tools" />
         {page.actions && (
           <div className="viz-page-actions">
             {page.actions.map((item) => (

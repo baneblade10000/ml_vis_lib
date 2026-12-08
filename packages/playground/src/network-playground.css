@@ -663,6 +663,74 @@
   margin-left: auto;
 }
 
+/* What an embedded page moved into the header between the back link and the
+   locale switcher: its controls keep the classes of the page, whose
+   stylesheet does not reach the catalog, so they are styled here again. */
+.viz-page-tools {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.viz-page-tools .tools,
+.viz-page-tools .train,
+.viz-page-tools .btn-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viz-page-tools .tools {
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+}
+.viz-page-tools .train { gap: 10px; }
+.viz-page-tools .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--nn-text);
+  cursor: pointer;
+}
+.viz-page-tools .check input {
+  margin: 0;
+  accent-color: var(--nn-accent);
+}
+.viz-page-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 12px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface);
+  color: var(--nn-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.viz-page-tools .btn:hover:not(:disabled) { background: var(--nn-surface-muted); }
+.viz-page-tools .btn.primary {
+  background: var(--nn-accent);
+  border-color: var(--nn-accent);
+  color: var(--nn-on-accent);
+}
+.viz-page-tools .btn[hidden] { display: none; }
+.viz-page-tools .status {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--nn-text);
+}
+
 .viz-page-top .viz-page-action {
   height: 2rem;
   padding: 0 0.875rem;
