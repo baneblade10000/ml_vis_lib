@@ -226,17 +226,11 @@ export const visualizations: VisualizationEntry[] = [
     path: "/viz/autoencoder-playground",
     titleKey: "vizAutoencoderPlaygroundTitle",
     descriptionKey: "vizAutoencoderPlaygroundDescription",
-    // #embedded tells the page it is framed by the catalog, which carries
-    // its tabs; without the hash the page shows its own header.
     embeddedPage: {
+      // #embedded tells the page it is framed by the catalog; without the
+      // hash the page shows its own header.
       src: "autoencoder.html#embedded",
       title: "Autoencoders & VAE",
-      defaultTab: "ae",
-      tabs: [
-        { id: "data", labelKey: "autoencoderTabData" },
-        { id: "ae", labelKey: "autoencoderTabAutoencoder" },
-        { id: "vae", labelKey: "autoencoderTabVae" },
-      ],
     },
   },
   {

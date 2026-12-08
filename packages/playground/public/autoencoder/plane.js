@@ -50,10 +50,8 @@ export function createPlane(canvas, { r = 4, axisLabels = ['x₁', 'x₂'] } = {
   return plane;
 }
 
-// Скрытая прямая: ось посередине-снизу, над ней кривые плотностей, под ней —
-// дорожки, по которым разложены коды, чтобы точки не садились друг на друга.
-const LINE_LANES = 8;
-
+// Скрытая прямая: ось внизу, над неё опираются кривые плотностей; коды,
+// интервалы и точки из априора лежат на самой оси и рядом с ней.
 export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
   const ctx = canvas.getContext('2d');
   const line = {
@@ -62,10 +60,7 @@ export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
     r,
     axisLabels,
     size: 0,
-    /** Дорожка точки: смещение вниз от оси в CSS-пикселях. */
-    laneY(lane) {
-      return 7 + lane * 4.5;
-    },
+    cursorY: null,  // высота курсора над холстом в CSS-пикселях, пока он над прямой
     /** Подгоняет холст под CSS-размер и плотность пикселей; размер в CSS-пикселях. */
     fit() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -77,14 +72,14 @@ export function createLine(canvas, { r = 4, axisLabels = ['z₁'] } = {}) {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       line.size = size;
-      line.axis = size * 0.66;     // ось z₁
-      line.base = size * 0.66 - 16; // основание кривых плотности
+      line.axis = size * 0.82;     // ось z₁
+      line.base = size * 0.82 - 26; // основание кривых плотности
       line.top = size * 0.12;      // вершина кривой априора
       return size;
     },
-    /** Координата z → CSS-пиксели: на оси (lane = null) или на дорожке. */
-    px(x, lane = null) {
-      return [(x + r) / (2 * r) * line.size, lane === null ? line.axis : line.axis + line.laneY(lane)];
+    /** Координата z → CSS-пиксели на оси. */
+    px(x) {
+      return [(x + r) / (2 * r) * line.size, line.axis];
     },
     /** CSS-пиксели → координата z на прямой. */
     world(px) {
@@ -121,12 +116,12 @@ export function drawLineFrame(line) {
   for (let v = Math.ceil(-r) + 1; v < r; v++) {
     if (v === 0) continue;
     const [qx] = line.px(v);
-    drawLabel(line, String(v).replace('-', '−'), qx, line.axis + line.laneY(LINE_LANES) + 6, { color: muted, size: 10 });
+    drawLabel(line, String(v).replace('-', '−'), qx, line.axis + 10, { color: muted, size: 10 });
   }
   for (let s = 1; s <= 3; s++) {
     for (const sign of [-1, 1]) {
       const [qx] = line.px(sign * s);
-      // Выше ряда сэмплов (он идёт сразу над основанием кривых).
+      // Выше ряда точек из априора (он идёт сразу над основанием кривых).
       drawLabel(line, `${s}σ`, qx, line.base - 9, { color: token('--nn-accent'), size: 10 });
     }
   }
