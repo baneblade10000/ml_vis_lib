@@ -14,8 +14,8 @@ export type PlaygroundMessages = {
   vizSignalLabDescription: string;
   vizTransformerTitle: string;
   vizTransformerDescription: string;
-  vizTransformerFlowTitle: string;
-  vizTransformerFlowDescription: string;
+  vizTransformerConstructorTitle: string;
+  vizTransformerConstructorDescription: string;
   vizEnsemblePlaygroundTitle: string;
   vizEnsemblePlaygroundDescription: string;
   ensembleTabData: string;
@@ -37,16 +37,13 @@ export type PlaygroundMessages = {
   approxTabViz: string;
   vizAutoencoderPlaygroundTitle: string;
   vizAutoencoderPlaygroundDescription: string;
-  autoencoderTabData: string;
-  autoencoderTabAutoencoder: string;
-  autoencoderTabVae: string;
   vizGradientPlaygroundTitle: string;
   vizGradientPlaygroundDescription: string;
-  transformerFlowTabTraining: string;
-  transformerFlowTabBuilder: string;
-  transformerFlowTabData: string;
-  transformerFlowActionOpen: string;
-  transformerFlowActionSave: string;
+  transformerConstructorTabTraining: string;
+  transformerConstructorTabBuilder: string;
+  transformerConstructorTabData: string;
+  transformerConstructorActionOpen: string;
+  transformerConstructorActionSave: string;
   catalogViewGraph: string;
   catalogViewList: string;
   catalogSearchPlaceholder: string;
@@ -88,8 +85,8 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizTransformerTitle: "Transformer",
     vizTransformerDescription:
       "Encoder-decoder seq2seq in Rust/WASM: self- and cross-attention heatmaps.",
-    vizTransformerFlowTitle: "TransformerFlow — Constructor",
-    vizTransformerFlowDescription:
+    vizTransformerConstructorTitle: "Transformer — Constructor",
+    vizTransformerConstructorDescription:
       "Build a transformer graph block by block: data-flow matrices, training, embeddings, attention diagnostics.",
     vizEnsemblePlaygroundTitle: "Tree Ensembles",
     vizEnsemblePlaygroundDescription:
@@ -117,17 +114,14 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizAutoencoderPlaygroundTitle: "Autoencoders & VAE",
     vizAutoencoderPlaygroundDescription:
       "Autoencoder and variational autoencoder on planar distributions: codes and q(z|x) ellipses on the latent plane, the N(0, I) prior, reconstructions and samples from the prior.",
-    autoencoderTabData: "Data",
-    autoencoderTabAutoencoder: "Autoencoder",
-    autoencoderTabVae: "VAE",
     vizGradientPlaygroundTitle: "Gradient descent & optimizers",
     vizGradientPlaygroundDescription:
       "Gradient descent, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
-    transformerFlowTabTraining: "Training",
-    transformerFlowTabBuilder: "Builder",
-    transformerFlowTabData: "Data",
-    transformerFlowActionOpen: "Open",
-    transformerFlowActionSave: "Save",
+    transformerConstructorTabTraining: "Training",
+    transformerConstructorTabBuilder: "Builder",
+    transformerConstructorTabData: "Data",
+    transformerConstructorActionOpen: "Open",
+    transformerConstructorActionSave: "Save",
     catalogViewGraph: "Graph",
     catalogViewList: "List",
     catalogSearchPlaceholder: "Search…",
@@ -172,8 +166,8 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizTransformerTitle: "Трансформер",
     vizTransformerDescription:
       "Encoder-decoder seq2seq на Rust/WASM: теплокарты self- и cross-attention.",
-    vizTransformerFlowTitle: "TransformerFlow — конструктор",
-    vizTransformerFlowDescription:
+    vizTransformerConstructorTitle: "Transformer — конструктор",
+    vizTransformerConstructorDescription:
       "Сборка вычислительного графа трансформера по блокам: матрицы потока данных, обучение, эмбеддинги, диагностика внимания.",
     vizEnsemblePlaygroundTitle: "Ансамбли деревьев",
     vizEnsemblePlaygroundDescription:
@@ -199,18 +193,15 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     approxTabViz: "Аппроксимация",
     vizAutoencoderPlaygroundTitle: "Автоэнкодеры и VAE",
     vizAutoencoderPlaygroundDescription:
-      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, априор N(0, I), восстановления и сэмплы из априора.",
-    autoencoderTabData: "Данные",
-    autoencoderTabAutoencoder: "Автоэнкодер",
-    autoencoderTabVae: "VAE",
+      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, априор N(0, I), восстановления и точки из априора.",
     vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
     vizGradientPlaygroundDescription:
       "Gradient descent, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
-    transformerFlowTabTraining: "Обучение",
-    transformerFlowTabBuilder: "Конструктор",
-    transformerFlowTabData: "Данные",
-    transformerFlowActionOpen: "Открыть",
-    transformerFlowActionSave: "Сохранить",
+    transformerConstructorTabTraining: "Обучение",
+    transformerConstructorTabBuilder: "Конструктор",
+    transformerConstructorTabData: "Данные",
+    transformerConstructorActionOpen: "Открыть",
+    transformerConstructorActionSave: "Сохранить",
     catalogViewGraph: "Граф",
     catalogViewList: "Список",
     catalogSearchPlaceholder: "Поиск…",

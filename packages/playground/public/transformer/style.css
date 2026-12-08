@@ -1,4 +1,4 @@
-/* TransformerFlow — every color, radius and shadow is a token of ../tokens.css; --font-* and --tint-* are the page's own. The canvases take their colors from the same tokens through tflow/palette.js. */
+/* Transformer constructor — every color, radius and shadow is a token of ../tokens.css; --font-* and --tint-* are the page's own. The canvases take their colors from the same tokens through transformer/palette.js. */
 :root{--font-small:12px;--font-body:14px;--font-title:20px;--font-family:var(--nn-font);--tint:var(--nn-surface-muted);--tint-line:var(--nn-border);--tint-ink:var(--nn-text-secondary);color-scheme:light}
 /* #embedded: the catalog frames the page and carries its header — the tabs, the model badge and the actions. */
 .embedded .topbar{display:none}

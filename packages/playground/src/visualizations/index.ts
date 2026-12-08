@@ -130,23 +130,23 @@ export const visualizations: VisualizationEntry[] = [
     component: TransformerWithWasm,
   },
   {
-    id: "transformer-flow",
-    path: "/viz/transformer-flow",
-    titleKey: "vizTransformerFlowTitle",
-    descriptionKey: "vizTransformerFlowDescription",
+    id: "transformer-constructor",
+    path: "/viz/transformer-constructor",
+    titleKey: "vizTransformerConstructorTitle",
+    descriptionKey: "vizTransformerConstructorDescription",
     // #embedded: the catalog carries the page's header — its tabs, the model
     // badge and the open/save actions; without the hash the page shows its own.
     embeddedPage: {
       src: "transformer-constructor.html#embedded",
-      title: "TransformerFlow",
+      title: "Transformer",
       tabs: [
-        { id: "training", labelKey: "transformerFlowTabTraining" },
-        { id: "builder", labelKey: "transformerFlowTabBuilder" },
-        { id: "data", labelKey: "transformerFlowTabData" },
+        { id: "training", labelKey: "transformerConstructorTabTraining" },
+        { id: "builder", labelKey: "transformerConstructorTabBuilder" },
+        { id: "data", labelKey: "transformerConstructorTabData" },
       ],
       actions: [
-        { id: "import", labelKey: "transformerFlowActionOpen" },
-        { id: "export", labelKey: "transformerFlowActionSave" },
+        { id: "import", labelKey: "transformerConstructorActionOpen" },
+        { id: "export", labelKey: "transformerConstructorActionSave" },
       ],
     },
   },

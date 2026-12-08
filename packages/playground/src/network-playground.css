@@ -570,7 +570,7 @@
   width: 100%;
 }
 
-/* Self-contained pages from public/ (TransformerFlow, Ensemble Playground) are
+/* Self-contained pages from public/ (Transformer, Ensemble Playground) are
    embedded as full pages in an iframe that fills the viewport below the header,
    like the immersive playgrounds; a fixed height left an empty band below. */
 .nn-app:has(.public-page-frame) {

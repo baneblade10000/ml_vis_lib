@@ -18,7 +18,7 @@
   const view = document.getElementById("view-training");
   if (!view) return;
 
-  const STORE = "tflow-dashboard-v2";
+  const STORE = "transformer-dashboard-v2";
   const TOTAL_WEIGHT = 96;
   const ROLES = ["leftTop", "right", "bottomLeft", "bottomRight"];
   const ROLE_DEFAULT = {

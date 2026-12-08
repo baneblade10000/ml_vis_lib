@@ -224,16 +224,16 @@ describe("numeric color scale", () => {
     });
   });
 
-  it("keeps TransformerFlow on that token file: no color of its own, no token missing", () => {
+  it("keeps the Transformer constructor on that token file: no color of its own, no token missing", () => {
     const publicDir = new URL("../../../../../packages/playground/public/", import.meta.url);
     const read = (file: string) => readFileSync(new URL(file, publicDir), "utf8");
     const definitions = (css: string) => [...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]);
     // --font-* and --tint-* are the page's own; every other token is shared.
-    const tokens = new Set([...definitions(read("tokens.css")), ...definitions(read("tflow/style.css"))]);
+    const tokens = new Set([...definitions(read("tokens.css")), ...definitions(read("transformer/style.css"))]);
     const files = [
       "transformer-constructor.html",
-      "tflow/style.css",
-      "tflow/palette.js",
+      "transformer/style.css",
+      "transformer/palette.js",
       "constructor/constructor.css",
       "constructor/app.js",
     ];

@@ -9,5 +9,5 @@ class TrainingSession{
  pause(){if(this.state!=='stopped'){this.state='paused';this.reason='Обучение приостановлено';}}
  stop(reason){this.state='stopped';this.reason=reason;if(this.settings.restoreBest&&this.best){this.model.restore(this.best);this.training=this.model.evaluate(this.model.data.train,this.settings.objective);this.validation=this.model.evaluate(this.model.data.validation,this.settings.objective);}}
 }
-if(typeof module!=='undefined')module.exports=TrainingSession;else root.TFlow.TrainingSession=TrainingSession;
+if(typeof module!=='undefined')module.exports=TrainingSession;else root.TEngine.TrainingSession=TrainingSession;
 })(typeof globalThis!=='undefined'?globalThis:this);
