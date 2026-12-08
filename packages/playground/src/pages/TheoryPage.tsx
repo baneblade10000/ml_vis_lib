@@ -27,14 +27,6 @@ export function TheoryPage() {
         <h2 className="viz-page-title">{title}</h2>
         <span className="viz-page-badge">{t("theoryPages").replace("{n}", String(block.pages))}</span>
         <div className="viz-page-actions">
-          <a
-            href={src}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="nn-btn nn-btn--ghost viz-page-action"
-          >
-            {t("theoryOpenPdf")}
-          </a>
           <a href={src} download className="nn-btn nn-btn--ghost viz-page-action">
             {t("theoryDownloadPdf")}
           </a>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "@ml-vis/react";
 import { LocaleSwitcher } from "../LocaleSwitcher";
@@ -11,10 +11,20 @@ import { catalogKnowledgeTree, type CatalogTreeNode } from "../catalog/tree";
 
 type CatalogMode = "graph" | "list";
 
+const MODE_STORAGE_KEY = "ml-vis:catalog-mode";
+
+function readStoredMode(): CatalogMode {
+  return localStorage.getItem(MODE_STORAGE_KEY) === "graph" ? "graph" : "list";
+}
+
 export function CatalogPage() {
   const { locale } = useI18n();
   const t = usePlaygroundT(locale);
-  const [mode, setMode] = useState<CatalogMode>("list");
+  const [mode, setMode] = useState<CatalogMode>(readStoredMode);
+
+  useEffect(() => {
+    localStorage.setItem(MODE_STORAGE_KEY, mode);
+  }, [mode]);
   const [query, setQuery] = useState("");
 
   return (

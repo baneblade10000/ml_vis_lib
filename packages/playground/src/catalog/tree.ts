@@ -22,87 +22,84 @@ export interface CatalogTreeNode {
 }
 
 export const SECTION_ACCENTS = {
-  basics: "#3457a3",
-  classical: "#b45309",
-  neuralNetworks: "#6d28d9",
-  computerVision: "#dc263a",
-  nlp: "#0f766e",
+  supervised: "#b45309",
+  evaluation: "#a16207",
+  dlIntro: "#6d28d9",
+  dlArchitectures: "#dc263a",
   generative: "#be185d",
   reinforcement: "#0c4a6e",
-  signals: "#64748b",
+  theory: "#475569",
+  optimization: "#3457a3",
+  math: "#334155",
 } as const;
 
+/**
+ * Chapters follow the YSDA ML handbook: classical supervised learning first,
+ * then model evaluation, deep learning split into
+ * introduction and architectures, then generative models, RL,
+ * theory, optimization — and the math reference last.
+ */
 export const catalogKnowledgeTree: CatalogTreeNode = {
   id: "ml",
   label: { ru: "Машинное обучение", en: "Machine Learning" },
   children: [
     {
-      id: "basics",
-      label: { ru: "Основы", en: "Foundations" },
-      accent: SECTION_ACCENTS.basics,
-      children: [
-        {
-          id: "basics-linalg",
-          label: { ru: "Линейная алгебра и матрицы", en: "Linear algebra & matrices" },
-        },
-        {
-          id: "basics-optim",
-          label: { ru: "Градиентный спуск и оптимизация", en: "Gradient descent & optimization" },
-          vizIds: ["gradient-playground"],
-          theoryIds: ["dlbook-ch4-numerical"],
-        },
-        {
-          id: "basics-autodiff",
-          label: { ru: "Вычислительные графы и автодифференцирование", en: "Computational graphs & autodiff" },
-          vizIds: ["computational-graph"],
-        },
-        {
-          id: "basics-overfit",
-          label: { ru: "Переобучение и bias–variance", en: "Overfitting & bias–variance" },
-        },
-        {
-          id: "basics-metrics",
-          label: { ru: "Метрики и валидация", en: "Metrics & validation" },
-        },
-      ],
-    },
-    {
-      id: "classical",
-      label: { ru: "Классическое ML", en: "Classical ML" },
-      accent: SECTION_ACCENTS.classical,
+      id: "supervised",
+      label: { ru: "Классическое обучение с учителем", en: "Classical supervised learning" },
+      accent: SECTION_ACCENTS.supervised,
       children: [
         {
           id: "classical-linear",
-          label: { ru: "Линейная и логистическая регрессия", en: "Linear & logistic regression" },
-        },
-        {
-          id: "classical-trees",
-          label: { ru: "Деревья решений и ансамбли", en: "Decision trees & ensembles" },
-          vizIds: ["ensemble-playground"],
+          label: { ru: "Линейные модели", en: "Linear models" },
         },
         {
           id: "classical-svm",
-          label: { ru: "SVM и ядерные методы", en: "SVM & kernel methods" },
+          label: { ru: "Метрические методы", en: "Metric-based methods" },
+          vizIds: ["wnn-playground"],
         },
         {
-          id: "classical-clustering",
-          label: { ru: "Кластеризация", en: "Clustering" },
+          id: "classical-trees",
+          label: { ru: "Решающие деревья", en: "Decision trees" },
         },
         {
-          id: "classical-pca",
-          label: { ru: "Снижение размерности (PCA)", en: "Dimensionality reduction (PCA)" },
+          id: "classical-ensembles",
+          label: { ru: "Ансамбли", en: "Ensembles" },
+          vizIds: ["ensemble-playground"],
+        },
+        {
+          id: "classical-boosting",
+          label: { ru: "Градиентный бустинг", en: "Gradient boosting" },
         },
       ],
     },
     {
-      id: "nn",
-      label: { ru: "Нейронные сети", en: "Neural networks" },
-      accent: SECTION_ACCENTS.neuralNetworks,
+      id: "evaluation",
+      label: { ru: "Оценка качества моделей", en: "Model evaluation" },
+      accent: SECTION_ACCENTS.evaluation,
+      children: [
+        {
+          id: "basics-metrics",
+          label: { ru: "Метрики классификации и регрессии", en: "Classification & regression metrics" },
+        },
+        {
+          id: "evaluation-cv",
+          label: { ru: "Кросс-валидация", en: "Cross-validation" },
+        },
+        {
+          id: "evaluation-tuning",
+          label: { ru: "Подбор гиперпараметров", en: "Hyperparameter tuning" },
+        },
+      ],
+    },
+    {
+      id: "dl-intro",
+      label: { ru: "Глубокое обучение — введение", en: "Deep learning — introduction" },
+      accent: SECTION_ACCENTS.dlIntro,
       children: [
         {
           id: "nn-mlp",
-          label: { ru: "Перцептрон и MLP", en: "Perceptron & MLP" },
-          vizIds: ["neural-network", "wnn-playground"],
+          label: { ru: "Нейронные сети", en: "Neural networks" },
+          vizIds: ["neural-network"],
         },
         {
           id: "nn-activations",
@@ -110,28 +107,29 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
           vizIds: ["approx-playground"],
         },
         {
+          id: "nn-dense",
+          label: { ru: "Полносвязные нейросети", en: "Fully connected neural networks" },
+        },
+        {
           id: "nn-backprop",
-          label: { ru: "Backpropagation", en: "Backpropagation" },
+          label: { ru: "Метод обратного распространения ошибки", en: "Backpropagation" },
+          vizIds: ["computational-graph"],
         },
         {
-          id: "nn-regularization",
-          label: { ru: "Регуляризация (dropout, L2)", en: "Regularization (dropout, L2)" },
+          id: "nn-training",
+          label: { ru: "Тонкости обучения", en: "Training techniques" },
           vizIds: ["lottery-playground"],
-        },
-        {
-          id: "nn-normalization",
-          label: { ru: "Нормализация слоёв", en: "Layer normalization" },
         },
       ],
     },
     {
-      id: "cv",
-      label: { ru: "Компьютерное зрение", en: "Computer vision" },
-      accent: SECTION_ACCENTS.computerVision,
+      id: "dl-architectures",
+      label: { ru: "Глубокое обучение — архитектуры", en: "Deep learning — architectures" },
+      accent: SECTION_ACCENTS.dlArchitectures,
       children: [
         {
           id: "cv-conv",
-          label: { ru: "Свёртка, ядра и карты признаков", en: "Convolution, kernels & feature maps" },
+          label: { ru: "Свёрточные нейросети", en: "Convolutional neural networks" },
           vizIds: ["convolutional-network"],
         },
         {
@@ -142,20 +140,13 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
           id: "cv-detection",
           label: { ru: "Детектирование и сегментация", en: "Detection & segmentation" },
         },
-      ],
-    },
-    {
-      id: "nlp",
-      label: { ru: "Последовательности и NLP", en: "Sequences & NLP" },
-      accent: SECTION_ACCENTS.nlp,
-      children: [
         {
           id: "nlp-embeddings",
           label: { ru: "Эмбеддинги слов", en: "Word embeddings" },
         },
         {
           id: "nlp-rnn",
-          label: { ru: "Рекуррентные сети (RNN, LSTM)", en: "Recurrent networks (RNN, LSTM)" },
+          label: { ru: "Нейросети для последовательностей", en: "Neural networks for sequences" },
         },
         {
           id: "nlp-attention",
@@ -164,11 +155,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "nlp-transformers",
           label: { ru: "Трансформеры", en: "Transformers" },
-          vizIds: ["transformer", "transformer-flow"],
-        },
-        {
-          id: "nlp-llm",
-          label: { ru: "Языковые модели (LLM)", en: "Language models (LLM)" },
+          vizIds: ["transformer", "transformer-constructor"],
         },
       ],
     },
@@ -179,7 +166,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
       children: [
         {
           id: "generative-ae",
-          label: { ru: "Автоэнкодеры и VAE", en: "Autoencoders & VAE" },
+          label: { ru: "Variational Autoencoder (VAE)", en: "Variational Autoencoder (VAE)" },
           vizIds: ["autoencoder-playground"],
         },
         {
@@ -189,6 +176,10 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "generative-diffusion",
           label: { ru: "Диффузионные модели", en: "Diffusion models" },
+        },
+        {
+          id: "generative-llm",
+          label: { ru: "Языковые модели", en: "Language models" },
         },
       ],
     },
@@ -208,17 +199,69 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
       ],
     },
     {
-      id: "signals",
-      label: { ru: "Сигналы и спектры", en: "Signals & spectra" },
-      accent: SECTION_ACCENTS.signals,
+      id: "theory",
+      label: { ru: "Теория машинного обучения", en: "Machine learning theory" },
+      accent: SECTION_ACCENTS.theory,
       children: [
         {
-          id: "signals-conv",
-          label: { ru: "Свёртка и корреляция", en: "Convolution & correlation" },
+          id: "probabilistic-approach",
+          label: { ru: "Вероятностный подход в ML", en: "Probabilistic approach to ML" },
         },
         {
-          id: "signals-fourier",
-          label: { ru: "Преобразование Фурье", en: "Fourier transform" },
+          id: "probabilistic-bayes",
+          label: { ru: "Байесовский подход", en: "Bayesian approach" },
+        },
+        {
+          id: "basics-overfit",
+          label: { ru: "Bias–variance decomposition", en: "Bias–variance decomposition" },
+        },
+        {
+          id: "theory-generalization",
+          label: { ru: "Обобщающая способность", en: "Generalization" },
+        },
+        {
+          id: "theory-landscape",
+          label: { ru: "Ландшафт функции потерь", en: "Loss landscape" },
+        },
+      ],
+    },
+    {
+      id: "optimization",
+      label: { ru: "Градиентные методы оптимизации", en: "Gradient optimization methods" },
+      accent: SECTION_ACCENTS.optimization,
+      children: [
+        {
+          id: "basics-optim",
+          label: { ru: "Градиентный спуск", en: "Gradient descent" },
+          vizIds: ["gradient-playground"],
+          theoryIds: ["dlbook-ch4-numerical"],
+        },
+        {
+          id: "optimization-sgd",
+          label: { ru: "Сходимость SGD", en: "SGD convergence" },
+        },
+        {
+          id: "optimization-second-order",
+          label: { ru: "Методы второго порядка", en: "Second-order methods" },
+        },
+      ],
+    },
+    {
+      id: "math",
+      label: { ru: "Математические основы МО", en: "Mathematical foundations of ML" },
+      accent: SECTION_ACCENTS.math,
+      children: [
+        {
+          id: "basics-linalg",
+          label: { ru: "Линейная алгебра и матрицы", en: "Linear algebra & matrices" },
+        },
+        {
+          id: "math-calculus",
+          label: { ru: "Матричное дифференцирование", en: "Matrix calculus" },
+        },
+        {
+          id: "math-probability",
+          label: { ru: "Вероятностные распределения", en: "Probability distributions" },
         },
       ],
     },
@@ -239,11 +282,13 @@ export function findTreeNode(id: string, node: CatalogTreeNode = catalogKnowledg
  * the section containers in the graph view. «A → B» reads as «B builds on A».
  */
 export const SECTION_LINKS: Array<{ from: string; to: string }> = [
-  { from: "basics", to: "classical" },
-  { from: "classical", to: "nn" },
-  { from: "nn", to: "cv" },
-  { from: "nn", to: "nlp" },
-  { from: "nn", to: "generative" },
-  { from: "nn", to: "rl" },
-  { from: "signals", to: "cv" },
+  { from: "supervised", to: "evaluation" },
+  { from: "evaluation", to: "dl-intro" },
+  { from: "dl-intro", to: "dl-architectures" },
+  { from: "dl-architectures", to: "generative" },
+  { from: "math", to: "optimization" },
+  { from: "evaluation", to: "theory" },
+  { from: "rl", to: "theory" },
+  { from: "math", to: "theory" },
+  { from: "optimization", to: "dl-intro" },
 ];

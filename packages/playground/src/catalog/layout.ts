@@ -84,12 +84,41 @@ const CARD_WIDTH = 268;
 const CARD_HEIGHT = 88;
 const CARD_GAP = 8;
 const CARD_INDENT = 16;
-/** Masonry: containers flow left → right in rows of four. */
-const COLUMNS = 4;
+/** Gap between section containers, both axes. */
 const CONTAINER_GAP = 80;
+/** Number of vertical columns the sections are split into. */
+const COLUMNS = 5;
 
 export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };
 export const CARD_SIZE = { width: CARD_WIDTH, height: CARD_HEIGHT };
+
+
+/**
+ * Re-flow containers down their columns after the measured heights replace
+ * the estimates: same column (x), same order, each starts below the previous
+ * one. Returns the containers whose y changed.
+ */
+export function restackColumns<T extends { x: number; y: number; height: number }>(
+  containers: T[],
+): T[] {
+  const next = [...containers];
+  const columns = new Map<number, number[]>();
+  containers.forEach((container, index) => {
+    const column = columns.get(container.x);
+    if (column) column.push(index);
+    else columns.set(container.x, [index]);
+  });
+  for (const column of columns.values()) {
+    column.sort((a, b) => containers[a].y - containers[b].y);
+    let y = containers[column[0]].y;
+    for (const index of column) {
+      const container = containers[index];
+      if (container.y !== y) next[index] = { ...container, y };
+      y += container.height + CONTAINER_GAP;
+    }
+  }
+  return next;
+}
 
 /**
  * Vertical rhythm inside a container, shared with the measured restack in
@@ -104,10 +133,11 @@ export const CONTAINER_STACK = {
 };
 
 /**
- * Grid of section containers: each big theme becomes a block, its subtopics
+ * Grid of section containers: each chapter becomes a block, its subtopics
  * and their visualization cards live inside. The root of the knowledge tree
- * is not drawn. Containers flow left → right in fixed-size rows, each row
- * starting below the tallest container of the previous one.
+ * is not drawn. Chapters flow top → bottom in columns, left → right, the
+ * way a multi-column table of contents reads. Columns are contiguous runs
+ * of chapters, split so the tallest column is as short as possible.
  */
 export function computeKnowledgeTreeLayout(
   resolveCard: (kind: "viz" | "theory", id: string) => { exists: boolean } = (kind, id) => ({
@@ -124,22 +154,12 @@ export function computeKnowledgeTreeLayout(
   const sections = catalogKnowledgeTree.children ?? [];
   const containerWidth = CONTAINER_PAD * 2 + SUBTOPIC_WIDTH;
 
-  let column = 0;
-  let rowY = 0;
-  let nextRowY = 0;
-
-  for (const section of sections) {
-    if (column === COLUMNS) {
-      column = 0;
-      rowY = nextRowY;
-    }
-    const accent = section.accent ?? "#334155";
-    const x = column * (containerWidth + CONTAINER_GAP);
-
-    // Stack rows inside the container: a subtopic takes one slot, its cards
-    // indent below it, gaps collapse before the bottom padding.
+  // Stack rows inside the container: a subtopic takes one slot, its cards
+  // indent below it, gaps collapse before the bottom padding.
+  const packed = sections.map((section) => {
     let cursorY = HEADER_HEIGHT + HEADER_GAP;
     let subtreeViz = 0;
+    const rows: Array<{ node: CatalogTreePlacement; cards: CatalogCardPlacement[] }> = [];
     for (const subtopic of section.children ?? []) {
       // Theory blocks come first: a subtopic reads as text, then as practice.
       const materials = [
@@ -147,16 +167,17 @@ export function computeKnowledgeTreeLayout(
         ...(subtopic.vizIds ?? []).map((id: VisualizationId) => ({ kind: "viz" as const, id })),
       ];
       subtreeViz += materials.length;
-      nodes.push({
+      const node: CatalogTreePlacement = {
         id: subtopic.id,
         containerId: section.id,
         kind: "subtopic",
-        accent,
+        accent: section.accent ?? "#334155",
         vizCount: materials.length,
         x: CONTAINER_PAD,
         y: cursorY,
-      });
+      };
       cursorY += SUBTOPIC_HEIGHT;
+      const cards: CatalogCardPlacement[] = [];
       for (const material of materials) {
         if (!resolveCard(material.kind, material.id).exists) continue;
         cursorY += CARD_GAP;
@@ -164,34 +185,71 @@ export function computeKnowledgeTreeLayout(
           ...material,
           nodeId: subtopic.id,
           containerId: section.id,
-          accent,
+          accent: section.accent ?? "#334155",
           x: CONTAINER_PAD + CARD_INDENT,
           y: cursorY,
         });
         cursorY += CARD_HEIGHT;
       }
       cursorY += SUBTOPIC_GAP;
+      rows.push({ node, cards });
     }
-    const height = cursorY - SUBTOPIC_GAP + CONTAINER_PAD;
+    return { section, rows, height: cursorY - SUBTOPIC_GAP + CONTAINER_PAD, vizCount: subtreeViz };
+  });
 
-    containers.push({
-      id: section.id,
-      kind: "section",
-      accent,
-      vizCount: subtreeViz,
-      x,
-      y: rowY,
-      width: containerWidth,
-      height,
-    });
+  // Linear partition: cut the chapter sequence into COLUMNS contiguous runs
+  // minimising the tallest run. best[k][n] is that minimum for the first n
+  // chapters in k columns; the cuts are replayed from `split`.
+  const count = packed.length;
+  const columnCount = Math.min(COLUMNS, count);
+  const prefix = [0];
+  for (const item of packed) prefix.push(prefix[prefix.length - 1] + item.height + CONTAINER_GAP);
+  const runHeight = (from: number, to: number) => prefix[to] - prefix[from] - CONTAINER_GAP;
+  const best: number[][] = Array.from({ length: columnCount + 1 }, () => Array(count + 1).fill(Infinity));
+  const split: number[][] = Array.from({ length: columnCount + 1 }, () => Array(count + 1).fill(0));
+  best[0][0] = 0;
+  for (let k = 1; k <= columnCount; k++) {
+    for (let n = k; n <= count; n++) {
+      for (let m = k - 1; m < n; m++) {
+        const cost = Math.max(best[k - 1][m], runHeight(m, n));
+        if (cost < best[k][n]) {
+          best[k][n] = cost;
+          split[k][n] = m;
+        }
+      }
+    }
+  }
+  const starts: number[] = [];
+  for (let k = columnCount, n = count; k > 0; n = split[k][n], k--) starts.push(split[k][n]);
+  starts.reverse();
 
-    nextRowY = Math.max(nextRowY, rowY + height + CONTAINER_GAP);
-    column += 1;
+  for (let column = 0; column < columnCount; column++) {
+    const x = column * (containerWidth + CONTAINER_GAP);
+    let y = 0;
+    for (let index = starts[column]; index < (starts[column + 1] ?? count); index++) {
+      const { section, rows, height, vizCount } = packed[index];
+      for (const row of rows) {
+        nodes.push(row.node);
+        for (const card of row.cards) {
+            cards.push(card);
+        }
+      }
+      containers.push({
+        id: section.id,
+        kind: "section",
+        accent: section.accent ?? "#334155",
+        vizCount,
+        x,
+        y,
+        width: containerWidth,
+        height,
+      });
+      y += height + CONTAINER_GAP;
+    }
   }
 
   // Progression edges between containers: attach to the facing borders —
-  // left↔right inside a row, bottom→top across rows — so curves run through
-  // the gaps instead of over neighbouring containers.
+  // bottom→top inside a column, left↔right across columns.
   const containerById = new Map(containers.map((c) => [c.id, c]));
   const links: CatalogSectionLink[] = [];
   for (const link of SECTION_LINKS) {

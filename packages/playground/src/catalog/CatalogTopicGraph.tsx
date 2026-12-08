@@ -22,6 +22,7 @@ import {
   CONTAINER_STACK,
   SUBTOPIC_SIZE,
   computeKnowledgeTreeLayout,
+  restackColumns,
   withAlpha,
 } from "./layout";
 import { searchCatalog, theoryNodeKey } from "./search";
@@ -244,8 +245,9 @@ function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bound
  * Re-stack each container's rows with the heights React Flow measured in the
  * DOM: cards wrap their descriptions, so the declared 88px is an estimate
  * until the first measurement (and again when fonts settle). The canonical
- * order is the current top-to-bottom order; returns null when nothing moved,
- * so the dimension-change handler settles instead of looping.
+ * order is the current top-to-bottom order; containers are then re-flowed
+ * down their columns. Returns null when nothing moved, so the
+ * dimension-change handler settles instead of looping.
  */
 function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
   const childHeight = (node: CatalogFlowNode) =>
@@ -290,7 +292,25 @@ function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
       changed = true;
     }
   }
-  return changed ? next : null;
+  if (!changed) return null;
+
+  // A container that grew would overlap its next neighbour in the column:
+  // push the containers below it down.
+  const containers = restackColumns(
+    next.map((node, index) => ({ node, index })).filter(({ node }) => node.type === "section").map(({ node, index }) => ({
+      index,
+      x: node.position.x,
+      y: node.position.y,
+      height: node.height ?? 0,
+    })),
+  );
+  for (const container of containers) {
+    const node = next[container.index];
+    if (node.position.y !== container.y) {
+      next[container.index] = { ...node, position: { ...node.position, y: container.y } };
+    }
+  }
+  return next;
 }
 
 interface CatalogTopicGraphProps {

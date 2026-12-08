@@ -53,7 +53,6 @@ export type PlaygroundMessages = {
   theoryDlbookCh4Title: string;
   theoryDlbookCh4Description: string;
   theoryBlockLabel: string;
-  theoryOpenPdf: string;
   theoryDownloadPdf: string;
   theoryPages: string;
   theoryNoPreview: string;
@@ -132,7 +131,6 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     theoryDlbookCh4Description:
       "Summary in Russian: overflow and underflow, conditioning, gradient-based optimization, constrained optimization, least squares. PDF.",
     theoryBlockLabel: "Theory",
-    theoryOpenPdf: "Open PDF",
     theoryDownloadPdf: "Download",
     theoryPages: "{n} pp.",
     theoryNoPreview:
@@ -212,7 +210,6 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     theoryDlbookCh4Description:
       "Конспект на русском: переполнение и потеря значимости, обусловленность, градиентная оптимизация, оптимизация с ограничениями, наименьшие квадраты. PDF.",
     theoryBlockLabel: "Теория",
-    theoryOpenPdf: "Открыть PDF",
     theoryDownloadPdf: "Скачать",
     theoryPages: "{n} с.",
     theoryNoPreview:
