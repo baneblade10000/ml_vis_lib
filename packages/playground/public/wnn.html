@@ -89,6 +89,7 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
   </div>
 
   <div class="viz-main">
+    <div class="viz-grid">
     <div class="card scene-card">
       <canvas id="scene3d"></canvas>
     </div>
@@ -97,9 +98,9 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
 
     <div class="card dist-card">
       <h2>Выходы сетей и предсказание</h2>
-      <div class="tensor-head">Тензор выходов сетей [маска × класс] (ReLU + max-pooling):</div>
+      <div class="dist-vector" id="distVector"></div>
       <div id="tensorBox"></div>
-      <div class="dist-vector" id="distVector" style="margin-top:12px"></div>
+    </div>
     </div>
   </div>
 

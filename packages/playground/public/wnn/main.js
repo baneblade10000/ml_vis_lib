@@ -595,24 +595,20 @@ function renderDistances() {
   }
 
   // Тензор выходов сетей [маска × класс]: элемент — relu(max-pooling).
+  // Панель — узкий столбик, поэтому значения идут одним вертикальным списком:
+  // блок первого окна, под ним второго, третьего, затем нормы.
   const r = state.result;
-  let html = '<table class="dist-table"><thead><tr><th>Маска</th>';
-  for (let c = 0; c < state.nClasses; c++) {
-    html += `<th style="color:${classColor(c)}">Класс ${c + 1}</th>`;
-  }
-  html += '</tr></thead><tbody>';
+  const rows = vals => state.classes.slice(0, state.nClasses).map((_, c) =>
+    `<div class="out-row"><span style="color:${classColor(c)}">Класс ${c + 1}</span><b>${vals(c)}</b></div>`
+  ).join('');
+  let html = '';
   masks.forEach((m, mi) => {
-    html += `<tr><th>(${m.p.join(', ')})</th>`;
-    for (let c = 0; c < state.nClasses; c++) {
-      html += `<td>${r.tensor[mi][c].toFixed(3)}</td>`;
-    }
-    html += '</tr>';
+    html += `<div class="out-block"><div class="out-head">Окно <code>(${m.p.join(', ')})</code></div>${rows(c => r.tensor[mi][c].toFixed(3))}</div>`;
   });
-  html += '</tbody></table>';
-  const norm = [...Array(state.nClasses)].map((_, c) =>
-    `<span style="color:${classColor(c)};font-weight:600">Класс ${c + 1} = ${r.scores[c].toFixed(3)}</span>`
-  ).join(', ');
-  html += `<div class="tensor-head">Норма выходов по окнам, √(Σ Tᵢ²) — класс по минимуму: ${norm}</div>`;
+  const min = Math.min(...r.scores.slice(0, state.nClasses));
+  html += `<div class="out-block"><div class="out-head">Норма ‖T‖ = √(Σ Tᵢ²)</div>` +
+    rows(c => r.scores[c].toFixed(3) === min.toFixed(3) ? `<u>${r.scores[c].toFixed(3)}</u>` : r.scores[c].toFixed(3)) +
+    '</div><p class="hint" style="margin:8px 0 0">Класс — по минимуму нормы (подчёркнуто).</p>';
   tensorBox.innerHTML = html;
 
   const pred = document.createElement('span');
@@ -1023,9 +1019,47 @@ function bindNClasses() {
 
 // Холсты меняются вместе с окном — перерисовка.
 window.addEventListener('resize', () => {
+  syncSide();
   render3D();
   renderPlanes();
 });
+
+// Квадрат сцены той же высоты, что левый столбик с параметрами, — но не шире
+// того, что влезает: сцена + колонка проекций (треть сцены) + панель выходов.
+// Если столбик выше, он ужимается до стороны квадрата и прокручивается сам.
+const sideCard = document.querySelector('#tabViz > .card');
+const vizMain = document.querySelector('.viz-main');
+const DIST_MIN_WIDTH = 210;
+function syncSide() {
+  // scrollHeight не зависит от max-height, поэтому цикла здесь нет.
+  const avail = vizMain.getBoundingClientRect().width;
+  if (!avail) return;
+  sideCard.style.maxHeight = '';
+  sideCard.style.overflowY = '';
+  // В одну колонку (та же граница, что у .app) квадрат просто во всю ширину.
+  if (!window.matchMedia('(min-width: 1201px)').matches) {
+    vizMain.style.setProperty('--side', `${Math.round(avail)}px`);
+    return;
+  }
+  // scrollHeight не зависит от max-height, поэтому цикла здесь нет.
+  const natural = sideCard.scrollHeight + 2;
+  if (!natural) return;
+  const fits = Math.floor((avail - DIST_MIN_WIDTH - 24 + 102 / 3) * 0.75);
+  // До 30 px неточности не стоит прокрутки в столбике: панель выходов ужмётся.
+  const side = natural - fits < 30 ? natural : Math.max(420, Math.min(Math.round(natural), fits));
+  if (side !== parseFloat(vizMain.style.getPropertyValue('--side'))) {
+    vizMain.style.setProperty('--side', `${side}px`);
+  }
+  if (side < natural) {
+    sideCard.style.maxHeight = `${side}px`;
+    sideCard.style.overflowY = 'auto';
+  }
+}
+new ResizeObserver(syncSide).observe(sideCard);
+new ResizeObserver(syncSide).observe(vizMain);
+new ResizeObserver(() => {
+  if (state.bounds) { render3D(); renderPlanes(); }
+}).observe(sceneCv);
 
 // ---------- старт ----------
 buildClassControls();

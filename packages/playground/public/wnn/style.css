@@ -93,7 +93,7 @@ body {
 /* На всю ширину, без max-width и центрирования: пустые полосы по бокам не нужны. */
 .app {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 380px minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   align-items: start;
@@ -129,12 +129,46 @@ body {
 }
 .muted { color: var(--nn-text-muted); }
 
-/* Правая колонка вкладки визуализации: сцена, плоскости, панель расстояний. */
+/* Правая колонка вкладки визуализации: сцена, плоскости, панель расстояний.
+   Границы «три столбика» совпадают с границей двухколоночной .app. */
 .viz-main {
+  min-width: 0;
+  /* Сторона квадрата сцены: main.js подгоняет её под высоту левого столбика. */
+  --side: 560px;
+}
+.viz-grid {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 0;
+}
+
+/* Сцена — квадрат по высоте левого столбика, проекции — столбиком справа, той же
+   высоты (карточка = холст + заголовок 18px + отступ 8px + поля 26px, зазоры
+   2 × 12px: итого 3 колонки + 102px), панель
+   выходов — третьим, правым столбиком. */
+@media (min-width: 1201px) {
+  .viz-grid {
+    display: grid;
+    grid-template-columns: var(--side) calc((var(--side) - 102px) / 3) minmax(0, 1fr);
+    grid-template-rows: var(--side);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .scene-card { aspect-ratio: 1; }
+  .viz-grid .planes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    align-content: start;
+    height: 100%;
+  }
+  .viz-grid .plane-title {
+    height: 18px;
+    line-height: 18px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* Длинный список выходов (10 классов) прокручивается внутри столбика. */
+  .dist-card { height: 100%; min-height: 0; overflow-y: auto; }
 }
 
 /* ===== Параметры ===== */
@@ -345,12 +379,14 @@ input[type=range]:focus-visible {
 /* ===== Сцена и плоскости ===== */
 
 .scene-card { padding: 12px; }
+@media (min-width: 1201px) {
+  .scene-card { aspect-ratio: 1; }
+}
 #scene3d {
   display: block;
-  width: min(100%, 520px);
+  width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
-  margin: 0 auto;
+  aspect-ratio: 1;
   border: 1px solid var(--nn-border);
   border-radius: var(--nn-radius-md);
   background: var(--nn-surface);
@@ -415,6 +451,7 @@ input[type=range]:focus-visible {
 .dist-table thead th {
   background: var(--nn-surface-muted);
   font-size: 11px;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--nn-text-secondary);
 }
@@ -423,13 +460,12 @@ input[type=range]:focus-visible {
 
 .dist-vector {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
   font-size: 13px;
+  margin-bottom: 14px;
 }
 .prediction {
-  margin-left: auto;
+  width: 100%;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -441,6 +477,34 @@ input[type=range]:focus-visible {
   font-size: 13px;
 }
 .dist-card .hint { margin-top: 10px; }
+
+/* Выходы одним вертикальным списком: блок окна, под ним следующий. */
+.out-block { margin-bottom: 12px; }
+.out-block:last-of-type { margin-bottom: 0; }
+.out-head {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nn-text-secondary);
+}
+.out-head code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--nn-accent-soft);
+  color: var(--nn-accent);
+}
+.out-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--nn-border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.out-row:last-child { border-bottom: 0; }
+.out-row u { font-weight: 700; }
 
 /* ===== Таблицы ===== */
 
