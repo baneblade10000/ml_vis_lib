@@ -25,7 +25,6 @@ const SURFACES = {
     name: 'Растригин',
     formula: 'f(x, y) = 20 + x² + y² − 10·(cos 2πx + cos 2πy)',
     dom: [-5.12, -5.12, 5.12, 5.12],
-    log: true,
     start: [4.1, 4.6],
     mesh: 400, // частая сетка 3D: период колебаний здесь 1, обычной не хватает
     minima: [[0, 0]],
@@ -37,7 +36,6 @@ const SURFACES = {
     name: 'Экли',
     formula: 'f = −20·e^(−0.2·r) − e^((cos 2πx + cos 2πy)/2) + e + 20,   r = √((x² + y²)/2)',
     dom: [-5, -5, 5, 5],
-    log: true,
     start: [2.7, -3.5],
     minima: [[0, 0]],
     f: (x, y) => {
@@ -53,7 +51,7 @@ const SURFACES = {
     },
   },
   himmelblau: {
-    name: 'Химмельбау',
+    name: 'Химмельблау',
     formula: 'f(x, y) = (x² + y − 11)² + (x + y² − 7)²',
     dom: [-5, -5, 5, 5],
     log: true,
@@ -62,6 +60,30 @@ const SURFACES = {
     f: (x, y) => (x * x + y - 11) ** 2 + (x + y * y - 7) ** 2,
     g: (x, y) => [4 * x * (x * x + y - 11) + 2 * (x + y * y - 7),
                   2 * (x * x + y - 11) + 4 * y * (x + y * y - 7)],
+  },
+  goldstein: {
+    name: 'Гольдштейн–Прайс',
+    formula: 'f(x, y) = [1 + (x + y + 1)²·(19 − 14x + 3x² − 14y + 6xy + 3y²)]·[30 + (2x − 3y)²·(18 − 32x + 12x² + 48y − 36xy + 27y²)]',
+    dom: [-2, -2, 2, 2],
+    log: true,
+    start: [0.2, 0.2],
+    minima: [[0, -1]],
+    f: (x, y) => {
+      const A = 1 + (x + y + 1) ** 2 * (19 - 14 * x + 3 * x * x - 14 * y + 6 * x * y + 3 * y * y);
+      const B = 30 + (2 * x - 3 * y) ** 2 * (18 - 32 * x + 12 * x * x + 48 * y - 36 * x * y + 27 * y * y);
+      return A * B;
+    },
+    // f = A·B, поэтому ∇f = B·∇A + A·∇B.
+    g: (x, y) => {
+      const u = x + y + 1, v = 2 * x - 3 * y;
+      const a = 19 - 14 * x + 3 * x * x - 14 * y + 6 * x * y + 3 * y * y;
+      const b = 18 - 32 * x + 12 * x * x + 48 * y - 36 * x * y + 27 * y * y;
+      const A = 1 + u * u * a, B = 30 + v * v * b;
+      const ax = -14 + 6 * (x + y), bx = -32 + 24 * x - 36 * y, by = 48 - 36 * x + 54 * y;
+      const Ax = 2 * u * a + u * u * ax;
+      const Bx = 4 * v * b + v * v * bx, By = -6 * v * b + v * v * by;
+      return [B * Ax + A * Bx, B * Ax + A * By];
+    },
   },
   saddle: {
     name: 'x² − y²',
@@ -396,7 +418,7 @@ function buildGrid() {
   gridVals = vals;
 }
 
-function paletteLog(t) {
+function paletteRange(t) {
   // t = 0 (минимум) → 1 (максимум): тёмно-синий → акцент → почти белый.
   const dark = tokenRgb('--nn-accent-hover');
   const acc = tokenRgb('--nn-accent');
@@ -405,15 +427,6 @@ function paletteLog(t) {
   if (t < 0.75) return mix(acc, light, (t - 0.35) / 0.4);
   // Белый конец последовательной шкалы — ноль числовой шкалы (--scale-zero).
   return mix(light, tokenRgb('--scale-zero'), (t - 0.75) / 0.25);
-}
-
-function paletteSigned(v, vmax) {
-  // Отрицательные → --scale-negative, ноль → --scale-zero, положительные → --scale-positive.
-  const neg = tokenRgb('--scale-negative');
-  const zero = tokenRgb('--scale-zero');
-  const pos = tokenRgb('--scale-positive');
-  const t = Math.max(-1, Math.min(1, v / vmax));
-  return t < 0 ? mix(zero, neg, -t) : mix(zero, pos, t);
 }
 
 function buildStatic() {
@@ -434,15 +447,12 @@ function buildStatic() {
   const lo = S.log ? Math.log(floor) : fmin;
   const hi = S.log ? Math.log(fmax - fmin + floor) : fmax;
   const span = hi - lo;
-  const vmax = Math.max(Math.abs(fmin), Math.abs(fmax));
   for (let i = 0; i < N * N; i++) {
     const v = gridVals[i];
     let c;
     if (!Number.isFinite(v)) c = tokenRgb('--nn-surface-muted');
-    else if (S.log) {
-      const t = span > 0 ? (Math.log(v - fmin + floor) - lo) / span : 0;
-      c = paletteLog(t);
-    } else c = paletteSigned(v, vmax);
+    // На лог-шкале значение сначала переводится в log(f − fmin + floor).
+    else c = paletteRange(span > 0 ? ((S.log ? Math.log(v - fmin + floor) : v) - lo) / span : 0);
     const o = i * 4;
     img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
   }
@@ -651,7 +661,6 @@ function draw3DSurface() {
   const S = state.S;
   const [xmin, ymin, xmax, ymax] = S.dom;
   const fmin = state.fmin, fmax = state.fmax;
-  const vmax = Math.max(Math.abs(fmin), Math.abs(fmax)) || 1;
 
   ctx3d.clearRect(0, 0, W, H);
   // Фон области построения — --nn-border-strong (самый тёмный из нейтральных
@@ -723,13 +732,7 @@ function draw3DSurface() {
       const vAvg = (vals[iy][ix] + vals[iy][ix + 1] + vals[iy + 1][ix + 1] + vals[iy + 1][ix]) * 0.25;
       if (!Number.isFinite(vAvg)) continue;
 
-      let rgb;
-      if (S.log) {
-        const t = span > 0 ? (Math.log(Math.max(0, vAvg - fmin) + floor) - lo) / span : 0;
-        rgb = paletteLog(t);
-      } else {
-        rgb = paletteSigned(vAvg, vmax);
-      }
+      const rgb = paletteRange(span > 0 ? ((S.log ? Math.log(Math.max(0, vAvg - fmin) + floor) : vAvg) - lo) / span : 0);
 
       quads.push({
         p0, p1, p2, p3,
