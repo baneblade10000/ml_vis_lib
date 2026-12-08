@@ -27,6 +27,11 @@ export type PlaygroundMessages = {
   vizWnnPlaygroundDescription: string;
   wnnTabData: string;
   wnnTabViz: string;
+  vizHierarchyPlaygroundTitle: string;
+  vizHierarchyPlaygroundDescription: string;
+  hierarchyTabData: string;
+  hierarchyTabSphere: string;
+  hierarchyTabPlane: string;
   vizLotteryPlaygroundTitle: string;
   vizLotteryPlaygroundDescription: string;
   lotteryTabData: string;
@@ -100,6 +105,12 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
       "Classification with WNN: per-class networks, window masks P, projection planes and the distance vector.",
     wnnTabData: "Data",
     wnnTabViz: "Visualization",
+    vizHierarchyPlaygroundTitle: "Hierarchical classification",
+    vizHierarchyPlaygroundDescription:
+      "Classes with a tree structure are embedded onto the sphere S² with a hierarchical triplet loss and onto the plane with a hierarchical cross-entropy.",
+    hierarchyTabData: "Data",
+    hierarchyTabSphere: "Sphere S²",
+    hierarchyTabPlane: "Plane",
     vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
     vizLotteryPlaygroundDescription:
       "Iterative magnitude pruning: train a dense network, cut low-magnitude weights and compare the rewound ticket W₀ against a random reinit W₀'.",
@@ -179,6 +190,12 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizWnnPlaygroundDescription: "Классификации с помощью WNN",
     wnnTabData: "Данные",
     wnnTabViz: "Визуализация",
+    vizHierarchyPlaygroundTitle: "Иерархическая классификация",
+    vizHierarchyPlaygroundDescription:
+      "Классы с древовидной иерархией отображаются на сферу S² иерархическим триплет-лоссом и на плоскость — иерархической кросс-энтропией.",
+    hierarchyTabData: "Данные",
+    hierarchyTabSphere: "Сфера S²",
+    hierarchyTabPlane: "Плоскость",
     vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
     vizLotteryPlaygroundDescription:
       "Итеративный прунинг по величине весов: плотная сеть, поиск разреженного «выигрышного билета» W₀ и сравнение со случайной реинициализацией W₀'.",

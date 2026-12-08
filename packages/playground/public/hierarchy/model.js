@@ -395,7 +395,10 @@ export function trainSphereStep(model, lr) {
 
 /* ---------- Плоскость: иерархическая кросс-энтропия ---------- */
 
-const CODE_BOX = 3.6;      // коды плоскости не выходят за квадрат [-3.6, 3.6]²
+// Коды плоскости загоняются в квадрат [-CODE_BOX, CODE_BOX]². Граница проверяется
+// по пакету, поэтому точки вне пакета могут выйти за неё на несколько процентов;
+// с запасом они остаются внутри квадрата [-4, 4]², где плоскость рисуется.
+const CODE_BOX = 3;
 
 /**
  * Классификатор над эмбеддингом: у каждого внутреннего узла — softmax по его
@@ -580,25 +583,6 @@ function headIndexOf(cls, v) {
   return cls.heads.findIndex(head => head.node === v);
 }
 
-/** Распределение по детям узла v в точке z: вероятности в порядке children(v). */
-export function childProbs(cls, head, hier, v, zx, zy) {
-  const h = headIndexOf(cls, v);
-  if (h < 0) return null;
-  const { children, off } = cls.heads[h];
-  const { w } = head;
-  const probs = [];
-  let maxScore = -Infinity;
-  for (let c = 0; c < children.length; c++) {
-    const s = w[off + 3 * c] * zx + w[off + 3 * c + 1] * zy + w[off + 3 * c + 2];
-    probs.push(s);
-    if (s > maxScore) maxScore = s;
-  }
-  let sum = 0;
-  for (let c = 0; c < children.length; c++) sum += probs[c] = Math.exp(probs[c] - maxScore);
-  for (let c = 0; c < children.length; c++) probs[c] /= sum;
-  return probs;
-}
-
 /* ---------- Эмбеддинг всей выборки и показатели ---------- */
 
 /** Коды всех точек выборки; на сфере — единичные векторы. */
@@ -641,37 +625,7 @@ export function centroids(model, E, out) {
   return out;
 }
 
-/** Точность листа по ближайшему центру листа: доля точек, чей лист — ближайший в эмбеддинге. */
-export function nearestLeafAccuracy(model, E, C) {
-  const { hier, data } = model;
-  const dim = model.dim;
-  const L = hier.leaves.length;
-  let good = 0;
-  for (let i = 0; i < data.n; i++) {
-    let best = -1;
-    let bestD = Infinity;
-    for (let c = 0; c < L; c++) {
-      const leaf = hier.leaves[c];
-      let d = 0;
-      if (model.kind === 'sphere') {
-        // Ближайший центр — по углу: максимум скалярного произведения.
-        d = -(E[i * dim] * C[leaf * dim] + E[i * dim + 1] * C[leaf * dim + 1] + E[i * dim + 2] * C[leaf * dim + 2]);
-      } else {
-        d = (E[i * dim] - C[leaf * dim]) ** 2 + (E[i * dim + 1] - C[leaf * dim + 1]) ** 2;
-      }
-      if (d < bestD) {
-        bestD = d;
-        best = c;
-      }
-    }
-    if (hier.leaves[best] === data.leafOf[i]) good += 1;
-  }
-  return good / data.n;
-}
-
 /* ---------- Шапочки: «узел против остальных» на сфере ---------- */
-
-const CAP_SCALE = 4;       // масштаб разделителя, когда свой и чужой не разделить
 
 const CAP_ITERS = 60;
 
@@ -687,7 +641,7 @@ function capCos(c, E, i) {
  * Кларксона: центр шара в хордах шаг за шагом сдвигается к самой дальней точке.
  */
 export function createCap() {
-  return { c: new Float64Array(3), rIn: 0, rOut: 0, cosMid: 1 };
+  return { c: new Float64Array(3), rIn: 0, rOut: 0, rMid: 0, cosMid: 1 };
 }
 
 export function buildCap(cap, v, E, member, V, n) {
@@ -731,6 +685,7 @@ export function buildCap(cap, v, E, member, V, n) {
   cap.rIn = rIn;
   cap.rOut = rOut;
   cap.cosMid = (Math.cos(rIn) + Math.cos(rOut)) / 2;
+  cap.rMid = Math.acos(Math.min(1, Math.max(-1, cap.cosMid)));
   return cap;
 }
 

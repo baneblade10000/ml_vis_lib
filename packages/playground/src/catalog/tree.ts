@@ -55,7 +55,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "classical-svm",
           label: { ru: "Метрические методы", en: "Metric-based methods" },
-          vizIds: ["wnn-playground"],
+          vizIds: ["wnn-playground", "hierarchy-playground"],
         },
         {
           id: "classical-trees",

@@ -18,6 +18,7 @@ export type VisualizationId =
   | "transformer-constructor"
   | "ensemble-playground"
   | "wnn-playground"
+  | "hierarchy-playground"
   | "lottery-playground"
   | "approx-playground"
   | "autoencoder-playground"
@@ -184,6 +185,24 @@ export const visualizations: VisualizationEntry[] = [
       tabs: [
         { id: "data", labelKey: "wnnTabData" },
         { id: "viz", labelKey: "wnnTabViz" },
+      ],
+    },
+  },
+  {
+    id: "hierarchy-playground",
+    path: "/viz/hierarchy-playground",
+    titleKey: "vizHierarchyPlaygroundTitle",
+    descriptionKey: "vizHierarchyPlaygroundDescription",
+    // #embedded tells the page it is framed by the catalog, which carries
+    // its tabs; without the hash the page shows its own header.
+    embeddedPage: {
+      src: "hierarchy.html#embedded",
+      title: "Hierarchical classification",
+      defaultTab: "sphere",
+      tabs: [
+        { id: "data", labelKey: "hierarchyTabData" },
+        { id: "sphere", labelKey: "hierarchyTabSphere" },
+        { id: "plane", labelKey: "hierarchyTabPlane" },
       ],
     },
   },
