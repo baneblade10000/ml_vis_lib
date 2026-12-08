@@ -15,7 +15,7 @@ export type VisualizationId =
   | "computational-graph"
   | "convolutional-network"
   | "transformer"
-  | "transformer-flow"
+  | "transformer-constructor"
   | "ensemble-playground"
   | "wnn-playground"
   | "lottery-playground"

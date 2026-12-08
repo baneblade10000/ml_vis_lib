@@ -203,7 +203,7 @@ export const networkMessages: Record<Locale, NetworkMessages> = {
       classification: "Классификация",
       regression: "Регрессия",
     },
-    dataset: "Датасет",
+    dataset: "Данные",
     datasetLabels: {
       circle: "Круг",
       ellipse: "Эллипсы",
