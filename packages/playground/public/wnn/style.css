@@ -468,13 +468,14 @@ input[type=range]:focus-visible {
   justify-content: center;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 6px;
+  padding: 6px 10px;
   border-radius: var(--nn-radius-full);
   background: var(--nn-accent-soft);
   color: var(--nn-accent);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 .dist-card .hint { margin-top: 10px; }
 

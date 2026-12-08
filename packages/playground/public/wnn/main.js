@@ -439,7 +439,7 @@ function renderPlanes() {
     const dims = pc.dims;
     const [lo, hi] = planeRange(dims);
     dims.forEach((d, k) => {
-      const pad = (hi[k] - lo[k]) * 0.1;
+      const pad = (hi[k] - lo[k]) * 0.06;
       lo[k] -= pad;
       hi[k] += pad;
     });
@@ -449,7 +449,7 @@ function renderPlanes() {
       lo[k] = Math.min(lo[k], -step * 0.4);
       hi[k] = Math.max(hi[k], step * 0.4);
     });
-    const pad = 34 * dpr;
+    const pad = 18 * dpr;
     const sx = (w * dpr - 2 * pad) / (hi[0] - lo[0] || 1);
     const sy = (h * dpr - 2 * pad) / (hi[1] - lo[1] || 1);
     const px = p => pad + (p[0] - lo[0]) * sx;
@@ -1031,14 +1031,13 @@ const sideCard = document.querySelector('#tabViz > .card');
 const vizMain = document.querySelector('.viz-main');
 const DIST_MIN_WIDTH = 210;
 function syncSide() {
-  // scrollHeight не зависит от max-height, поэтому цикла здесь нет.
   const avail = vizMain.getBoundingClientRect().width;
   if (!avail) return;
   sideCard.style.maxHeight = '';
   sideCard.style.overflowY = '';
   // В одну колонку (та же граница, что у .app) квадрат просто во всю ширину.
   if (!window.matchMedia('(min-width: 1201px)').matches) {
-    vizMain.style.setProperty('--side', `${Math.round(avail)}px`);
+    setSide(Math.round(avail));
     return;
   }
   // scrollHeight не зависит от max-height, поэтому цикла здесь нет.
@@ -1047,19 +1046,21 @@ function syncSide() {
   const fits = Math.floor((avail - DIST_MIN_WIDTH - 24 + 102 / 3) * 0.75);
   // До 30 px неточности не стоит прокрутки в столбике: панель выходов ужмётся.
   const side = natural - fits < 30 ? natural : Math.max(420, Math.min(Math.round(natural), fits));
-  if (side !== parseFloat(vizMain.style.getPropertyValue('--side'))) {
-    vizMain.style.setProperty('--side', `${side}px`);
-  }
+  setSide(side);
   if (side < natural) {
     sideCard.style.maxHeight = `${side}px`;
     sideCard.style.overflowY = 'auto';
   }
 }
+// Задать сторону квадрата и сразу перерисовать холсты под новый размер: иначе
+// остаётся рисунок, сделанный под прежний, больший холст.
+function setSide(side) {
+  if (side === parseFloat(vizMain.style.getPropertyValue('--side'))) return;
+  vizMain.style.setProperty('--side', `${side}px`);
+  if (state.bounds) { render3D(); renderPlanes(); }
+}
 new ResizeObserver(syncSide).observe(sideCard);
 new ResizeObserver(syncSide).observe(vizMain);
-new ResizeObserver(() => {
-  if (state.bounds) { render3D(); renderPlanes(); }
-}).observe(sceneCv);
 
 // ---------- старт ----------
 buildClassControls();

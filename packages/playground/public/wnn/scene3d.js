@@ -65,7 +65,7 @@ export function gridTicks(lo, hi, step) {
  * поэтому экранная плоскость перпендикулярна этому вектору. Слабая
  * перспектива. Возвращает { x, y, depth, persp }.
  */
-export function makeProjector(cam, bounds, width, height, dpr) {
+export function makeProjector(cam, bounds, width, height, dpr, baseScale = null) {
   const center = bounds.map(([lo, hi]) => (lo + hi) / 2);
   const half = bounds.map(([lo, hi]) => (hi - lo) / 2);
   const unit = Math.max(half[0], half[1], half[2], 1e-9);
@@ -73,7 +73,7 @@ export function makeProjector(cam, bounds, width, height, dpr) {
   const sinY = Math.sin(cam.yaw);
   const cosP = Math.cos(cam.pitch);
   const sinP = Math.sin(cam.pitch);
-  const scale = Math.min(width, height) * 0.36 * cam.zoom;
+  const scale = (baseScale ?? Math.min(width, height) * 0.36) * cam.zoom;
   const cx = width / 2 * dpr;
   const cy = height / 2 * dpr;
   const CAM_DIST = 3.4;
@@ -102,7 +102,20 @@ export function makeProjector(cam, bounds, width, height, dpr) {
  * points: { p, color, r }[]; target — точка классификации.
  */
 export function drawScene(ctx, width, height, dpr, cam, bounds, points, target, labels) {
-  const project = makeProjector(cam, bounds, width, height, dpr);
+  // Камера по умолчанию придвинута: данные занимают почти весь холст, только
+  // дальние углы сетки уходят за край. Масштаб подбирается по самим точкам,
+  // чтобы они все оставались в кадре при любой раскладке классов.
+  const m = Math.min(width, height) * dpr;
+  const unitProject = makeProjector(cam, bounds, width, height, dpr, 1);
+  let extX = 0;
+  let extY = 0;
+  for (const p of [...points, ...(target ? [target] : [])]) {
+    const t = unitProject(p);
+    extX = Math.max(extX, Math.abs(t.x - width / 2 * dpr));
+    extY = Math.max(extY, Math.abs(t.y - height / 2 * dpr));
+  }
+  const scale = extX && extY ? Math.min(m * 0.46, (m / 2 - m * 0.1) / Math.max(extX, extY)) : m * 0.46;
+  const project = makeProjector(cam, bounds, width, height, dpr, scale);
   // Один шаг сетки на все оси и на все плоскости проекций страницы.
   const step = gridStep(bounds);
 
