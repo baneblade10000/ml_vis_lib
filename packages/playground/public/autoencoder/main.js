@@ -350,7 +350,7 @@ function resetModel(wb) {
   wb.history = { mse: [], kl: [], loss: [] };
   wb.ema = { recon: 0, kl: 0, ready: false };
   wb.running = false;
-  wb.probe = null
+  wb.probe = null;
   wb.hoverProbe = null;
   wb.hitSamples = samplePrior(HIT_SAMPLES, mulberry32(state.seed ^ 0x5bd1e995), wb.params.latent);
   resample(wb);
@@ -1194,8 +1194,8 @@ function bindPlane(wb, plane, which, enabled = () => true) {
     } else if (which === 'latent') {
       const view = latentView();
       const z = view.world(px, py);
-      const [qx] = view.px(z[0]);
-      const [ox] = wb.probe ? view.px(wb.probe[0]) : [-100];
+      const [qx, qy] = project(view, z, 0, z.length);
+      const [ox, oy] = wb.probe ? project(view, wb.probe, 0, wb.probe.length) : [-100, -100];
       // Повторный клик по закреплённому зонду снимает его.
       wb.probe = (qx - ox) ** 2 + (qy - oy) ** 2 < 64 ? null : z;
     } else {
@@ -1364,7 +1364,6 @@ function init() {
 
   // #embedded: шапку несёт каталог — своя больше не нужна.
   document.documentElement.classList.toggle('in-catalog', toolsHost().id === 'viz-page-tools');
-  selectModel('ae');
   selectModel('ae');
   requestAnimationFrame(frame);
 }
