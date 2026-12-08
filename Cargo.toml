@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/cnn", "crates/transformer"]
+members = ["crates/cnn", "crates/transformer", "crates/autoencoder", "crates/transformer_blocks"]
 resolver = "2"
 
 # Release profile governs the Burn CNN WASM build (wasm-pack --release), which
@@ -16,3 +16,12 @@ opt-level = 2
 [profile.release]
 lto = true
 opt-level = "s"
+
+# The autoencoder WASM is a training loop the page calls every frame, so it is
+# built for speed rather than for size (it has no Burn inside and stays small).
+[profile.release.package.autoencoder]
+opt-level = 3
+
+# Same for the block-constructor Transformer page: a training step per frame.
+[profile.release.package.transformer_blocks]
+opt-level = 3

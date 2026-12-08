@@ -1,0 +1,22 @@
+[package]
+name = "autoencoder"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Autoencoder and VAE on planar distributions (Rust CPU) for the ml_vis_lib playground page"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["native"]
+native = []
+wasm = [
+  "dep:wasm-bindgen",
+  "dep:console_error_panic_hook",
+]
+
+[dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }

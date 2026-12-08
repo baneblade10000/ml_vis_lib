@@ -1,0 +1,27 @@
+[package]
+name = "transformer_blocks"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Block-constructor language model (Rust CPU) for the ml_vis_lib Transformer constructor page"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["native"]
+native = []
+wasm = [
+  "dep:wasm-bindgen",
+  "dep:console_error_panic_hook",
+  "dep:serde-wasm-bindgen",
+]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+wasm-bindgen = { version = "0.2", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
