@@ -14,7 +14,6 @@ const SURFACES = {
   rosenbrock: {
     name: 'Розенброк',
     formula: 'f(x, y) = (1 − x)² + 100·(y − x²)²',
-    info: 'Крутой изогнутый «овраг», классическая трудная поверхность. Минимум f = 0 в точке (1, 1).',
     dom: [-2, -1, 2, 3],
     log: true,
     start: [-1.8, 2.4],
@@ -25,7 +24,6 @@ const SURFACES = {
   rastrigin: {
     name: 'Растригин',
     formula: 'f(x, y) = 20 + x² + y² − 10·(cos 2πx + cos 2πy)',
-    info: 'Сотни локальных минимумов — методы застревают. Глобальный минимум f = 0 в точке (0, 0).',
     dom: [-5.12, -5.12, 5.12, 5.12],
     log: true,
     start: [4.1, 4.6],
@@ -38,7 +36,6 @@ const SURFACES = {
   ackley: {
     name: 'Экли',
     formula: 'f = −20·e^(−0.2·r) − e^((cos 2πx + cos 2πy)/2) + e + 20,   r = √((x² + y²)/2)',
-    info: 'Почти плоское «плато» с узким провалом: вдали от центра градиент исчезающе мал. Минимум f = 0 в точке (0, 0).',
     dom: [-5, -5, 5, 5],
     log: true,
     start: [2.7, -3.5],
@@ -58,7 +55,6 @@ const SURFACES = {
   himmelblau: {
     name: 'Химмельбау',
     formula: 'f(x, y) = (x² + y − 11)² + (x + y² − 7)²',
-    info: 'Четыре одинаковых минимума f = 0: (3, 2), (−2.805, 3.131), (−3.779, −3.283), (3.584, −1.848).',
     dom: [-5, -5, 5, 5],
     log: true,
     start: [0, -4],
@@ -68,9 +64,8 @@ const SURFACES = {
                   2 * (x * x + y - 11) + 4 * y * (x + y * y - 7)],
   },
   saddle: {
-    name: 'Седловина x² − y²',
+    name: 'x² − y²',
     formula: 'f(x, y) = x² − y²',
-    info: 'Седловая точка в (0, 0): минимума нет. По x спуск сходится к нулю, по y — расходится.',
     dom: [-2, -2, 2, 2],
     log: false,
     start: [1.4, 0.7],
@@ -149,7 +144,6 @@ function createRun(methodId = 'sgd', start = SURFACES.rosenbrock.start, colorInd
     name: m.name,
     method: m.id,
     color: RUN_COLORS[colorIndex % RUN_COLORS.length],
-    enabled: true,
     start: start.slice(),
     sigma: 0,
     params: defaultParams(m),
@@ -227,13 +221,14 @@ const state = {
   viewMode: '2d', // '2d' | '3d'
   cam3d: {
     yaw: -0.65,
-    pitch: 0.55,
-    zoom: 1.0,
+    pitch: 0.8,
+    zoom: 1.6,
   },
   surface: 'rosenbrock',
   S: SURFACES.rosenbrock,
   runs: [],
   selectedRunId: null,
+  allSelected: false,
   running: false,
   steps: 0,
   maxSteps: 200,
@@ -242,6 +237,15 @@ const state = {
 
 function selectedRun() {
   return state.runs.find(run => run.id === state.selectedRunId) || state.runs[0];
+}
+
+function isRunSelected(run) {
+  return state.allSelected || run.id === state.selectedRunId;
+}
+
+// Траектории, которым задаёт старт клик по карте.
+function targetRuns() {
+  return state.allSelected ? state.runs : [selectedRun()];
 }
 
 function normalizeRunNames() {
@@ -261,6 +265,7 @@ function saveMemory() {
       maxSteps: state.maxSteps,
       perFrame: state.perFrame,
       selectedRunId: state.selectedRunId,
+      allSelected: state.allSelected,
       runs: state.runs,
     }));
   } catch {
@@ -282,7 +287,6 @@ function restoreRun(raw, index) {
   if (!Array.isArray(raw.start) || !raw.start.every(Number.isFinite)) return null;
   const run = createRun(raw.method, raw.start, index);
   if (typeof raw.id === 'string') run.id = raw.id;
-  run.enabled = raw.enabled !== false;
   run.color = RUN_COLORS.includes(raw.color) ? raw.color : RUN_COLORS[index % RUN_COLORS.length];
   run.sigma = SIGMA_OPTIONS.includes(raw.sigma) ? raw.sigma : 0;
   const m = methodById(run.method);
@@ -323,6 +327,7 @@ function loadMemory() {
     if ([1, 2, 5, 10, 25, 50, 100].includes(saved.perFrame)) state.perFrame = saved.perFrame;
     state.runs = saved.runs.slice(0, MAX_RUNS).map(restoreRun).filter(Boolean);
     state.selectedRunId = saved.selectedRunId;
+    state.allSelected = saved.allSelected === true;
   }
   if (!state.runs.length) {
     state.runs = [createRun('sgd', state.S.start, 0), createRun('adam', state.S.start, 1)];
@@ -336,7 +341,7 @@ function loadMemory() {
 // иначе растянутая карта и линии выглядят мыльными/пиксельными.
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 const W = 760, H = 760, N = 760;   // поле; N — samples карты на сторону
-const LW = 620, LH = 210;          // график потерь
+let LW = 620, LH = 315;            // график потерь; пересчитывается под размер карточки
 
 function makeCtx(cv, w, h) {
   cv.width = Math.round(w * DPR);
@@ -347,7 +352,29 @@ function makeCtx(cv, w, h) {
 }
 
 const cvField = $('cvField'), fctx = makeCtx(cvField, W, H);
-const cvLoss = $('cvLoss'), lctx = makeCtx(cvLoss, LW, LH);
+const cvLoss = $('cvLoss');
+let lctx = makeCtx(cvLoss, LW, LH);
+
+// График потерь рисуется под текущую ширину карточки, чтобы увеличенный
+// оставался чётким; в раскрытом виде занимает почти весь экран по высоте.
+function resizeLoss() {
+  const w = Math.round(cvLoss.clientWidth);
+  if (!w) return;
+  LW = w;
+  LH = lossCard.classList.contains('expanded') ? Math.max(200, window.innerHeight - 100) : Math.round(w * 315 / 620);
+  cvLoss.width = Math.round(LW * DPR);
+  cvLoss.height = Math.round(LH * DPR);
+  lctx = cvLoss.getContext('2d');
+  lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+function setLossExpanded(on) {
+  lossCard.classList.toggle('expanded', on);
+  lossExpand.textContent = on ? '⤡' : '⤢';
+  lossExpand.title = on ? 'Свернуть' : 'Развернуть';
+  resizeLoss();
+  drawLoss();
+}
 const staticCv = document.createElement('canvas'); // подложка: карта + изолинии
 const sctx = makeCtx(staticCv, W, H);
 
@@ -502,7 +529,7 @@ function toWorld(px, py) {
 /* ---------- Шаг оптимизации ---------- */
 
 function anyRunning() {
-  return state.runs.some(run => run.enabled && run.st.status === 'run');
+  return state.runs.some(run => run.st.status === 'run');
 }
 
 function advance(nSteps) {
@@ -513,7 +540,6 @@ function advance(nSteps) {
   for (let k = 0; k < nSteps; k++) {
     if (!anyRunning()) break;
     for (const run of state.runs) {
-      if (!run.enabled) continue;
       const st = run.st;
       if (st.status !== 'run') continue;
       const [gx, gy] = noisyGrad(S, st.x, st.y, run.sigma);
@@ -579,6 +605,45 @@ function project3D(nx, ny, nz) {
     py: H / 2 - z2 * scale,
     depth: y2 // глубина для сортировки полигонов (алгоритм художника)
   };
+}
+
+// Траектория, обрезанная по квадрату области определения: точки за его
+// пределами не рисуются, линия доходит до границы и продолжается, если
+// траектория вернулась внутрь. Возвращает список полилиний в координатах поля.
+function clipPathToDom(path, dom) {
+  const [xmin, ymin, xmax, ymax] = dom;
+  const inside = ([x, y]) => x >= xmin && x <= xmax && y >= ymin && y <= ymax;
+  // Отрезок a→b, обрезанный по квадрату (Лианг–Барски); null, если вне квадрата
+  const clipSeg = (a, b) => {
+    let t0 = 0, t1 = 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    for (const [p, q] of [[-dx, a[0] - xmin], [dx, xmax - a[0]], [-dy, a[1] - ymin], [dy, ymax - a[1]]]) {
+      if (p === 0) { if (q < 0) return null; continue; }
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+      if (t0 > t1) return null;
+    }
+    return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+  };
+  const lines = [];
+  let cur = inside(path[0]) ? [path[0]] : null;
+  for (let i = 1; i < path.length; i++) {
+    if (inside(path[i])) {
+      if (cur) cur.push(path[i]);
+      else {
+        const seg = clipSeg(path[i - 1], path[i]);
+        cur = seg ? [seg[0], path[i]] : [path[i]];
+      }
+    } else if (cur) {
+      const seg = clipSeg(path[i - 1], path[i]);
+      if (seg) cur.push(seg[1]);
+      lines.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
 }
 
 function draw3DSurface() {
@@ -702,31 +767,36 @@ function draw3DSurface() {
 
   // 4. Отрисовка независимых 3D-траекторий
   for (const run of state.runs) {
-    if (!run.enabled) continue;
     const st = run.st;
     const col = colorOf(run);
 
     ctx3d.strokeStyle = col;
     ctx3d.lineWidth = 3 * DPR;
     ctx3d.setLineDash(methodById(run.method).dash);
-    ctx3d.beginPath();
+    // За пределами квадрата траектория не рисуется
+    const clipped = clipPathToDom(st.path, S.dom);
+    const to3D = ([wx, wy]) => project3D(
+      -1 + 2 * (wx - xmin) / (xmax - xmin),
+      -1 + 2 * (wy - ymin) / (ymax - ymin),
+      normZ(S.f(wx, wy), fmin, fmax, S.log) + 0.015 // чуть приподнимаем над сеткой
+    );
 
-    let lastP = null;
-    for (let i = 0; i < st.path.length; i++) {
-      const [wx, wy] = st.path[i];
-      const nx = -1 + 2 * (wx - xmin) / (xmax - xmin);
-      const ny = -1 + 2 * (wy - ymin) / (ymax - ymin);
-      const nz = normZ(S.f(wx, wy), fmin, fmax, S.log) + 0.015; // чуть приподнимаем над сеткой
-      const p = project3D(nx, ny, nz);
-      if (i === 0) ctx3d.moveTo(p.px, p.py);
-      else ctx3d.lineTo(p.px, p.py);
-      lastP = p;
+    ctx3d.beginPath();
+    for (const line of clipped) {
+      const first = to3D(line[0]);
+      ctx3d.moveTo(first.px, first.py);
+      for (let i = 1; i < line.length; i++) {
+        const p = to3D(line[i]);
+        ctx3d.lineTo(p.px, p.py);
+      }
     }
     ctx3d.stroke();
     ctx3d.setLineDash([]);
 
     // Текущая точка («шарик» на поверхности)
-    if (lastP) {
+    const lastLine = clipped[clipped.length - 1];
+    const lastP = lastLine ? to3D(lastLine[lastLine.length - 1]) : null;
+    if (lastP && lastLine === clipped[clipped.length - 1] && lastLine[lastLine.length - 1] === st.path[st.path.length - 1]) {
       ctx3d.beginPath();
       ctx3d.arc(lastP.px, lastP.py, 5.5 * DPR, 0, Math.PI * 2);
       ctx3d.fillStyle = col;
@@ -747,32 +817,40 @@ function drawField() {
 
   // Независимые траектории с собственными стартами и текущими точками.
   for (const run of state.runs) {
-    if (!run.enabled) continue;
     const st = run.st;
     const col = colorOf(run);
     fctx.strokeStyle = col;
-    fctx.lineWidth = run.id === state.selectedRunId ? 3 * DPR : 2.4 * DPR;
+    fctx.lineWidth = isRunSelected(run) ? 3 * DPR : 2.4 * DPR;
     fctx.globalAlpha = 1;
     fctx.setLineDash(methodById(run.method).dash);
     fctx.lineJoin = 'round';
+    // За пределами квадрата траектория не рисуется
+    const clipped = clipPathToDom(st.path, state.S.dom);
     fctx.beginPath();
-    const path = st.path;
-    let [px, py] = toPx(path[0][0], path[0][1]);
-    fctx.moveTo(px, py);
-    for (let i = 1; i < path.length; i++) {
-      [px, py] = toPx(path[i][0], path[i][1]);
-      fctx.lineTo(px, py);
+    for (const line of clipped) {
+      let [px, py] = toPx(line[0][0], line[0][1]);
+      fctx.moveTo(px, py);
+      for (let i = 1; i < line.length; i++) {
+        [px, py] = toPx(line[i][0], line[i][1]);
+        fctx.lineTo(px, py);
+      }
     }
     fctx.stroke();
     fctx.setLineDash([]);
 
-    fctx.beginPath();
-    fctx.arc(px, py, 4.5 * DPR, 0, 2 * Math.PI);
-    fctx.fillStyle = st.status === 'run' ? col : token('--nn-surface');
-    fctx.fill();
-    fctx.lineWidth = 1.8 * DPR;
-    fctx.strokeStyle = col;
-    fctx.stroke();
+    // Шарик — только пока текущая точка внутри квадрата
+    const lastPt = st.path[st.path.length - 1];
+    if (lastPt[0] >= state.S.dom[0] && lastPt[0] <= state.S.dom[2] &&
+        lastPt[1] >= state.S.dom[1] && lastPt[1] <= state.S.dom[3]) {
+      const [px, py] = toPx(lastPt[0], lastPt[1]);
+      fctx.beginPath();
+      fctx.arc(px, py, 4.5 * DPR, 0, 2 * Math.PI);
+      fctx.fillStyle = st.status === 'run' ? col : token('--nn-surface');
+      fctx.fill();
+      fctx.lineWidth = 1.8 * DPR;
+      fctx.strokeStyle = col;
+      fctx.stroke();
+    }
 
     const [sx, sy] = toPx(run.start[0], run.start[1]);
     fctx.beginPath();
@@ -811,6 +889,7 @@ function fmtTick(v) {
 }
 
 function drawLoss() {
+  if (!state.S) return;
   const pad = { l: 46, r: 10, t: 10, b: 22 };
   lctx.clearRect(0, 0, LW, LH);
   lctx.fillStyle = token('--nn-surface');
@@ -819,7 +898,6 @@ function drawLoss() {
   // Общий диапазон по всем включённым траекториям, линейная шкала от нуля.
   let lo = Infinity, hi = -Infinity;
   for (const run of state.runs) {
-    if (!run.enabled) continue;
     for (const v of run.st.fh) {
       if (Number.isFinite(v)) {
         if (v < lo) lo = v; if (v > hi) hi = v;
@@ -866,7 +944,6 @@ function drawLoss() {
 
   // Линии траекторий.
   for (const run of state.runs) {
-    if (!run.enabled) continue;
     const fh = run.st.fh;
     if (fh.length === 0) continue;
     lctx.strokeStyle = colorOf(run);
@@ -900,7 +977,7 @@ function updateTable() {
     const fv = state.S.f(st.x, st.y);
     const item = document.createElement('button');
     item.type = 'button';
-    item.className = 'status-item' + (run.id === state.selectedRunId ? ' selected' : '') + (run.enabled ? '' : ' off');
+    item.className = 'status-item' + (isRunSelected(run) ? ' selected' : '');
     item.dataset.runId = run.id;
     item.style.setProperty('--m', `var(${run.color})`);
     item.innerHTML = `
@@ -940,6 +1017,20 @@ function renderStepsDrawer() {
 }
 
 /* ---------- Управление ---------- */
+
+const lossCard = cvLoss?.closest('.card') || null;
+const lossExpand = $('btnLossExpand');
+if (lossCard && lossExpand) {
+  lossExpand.addEventListener('click', () => setLossExpanded(!lossCard.classList.contains('expanded')));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && lossCard.classList.contains('expanded')) setLossExpanded(false);
+  });
+  window.addEventListener('resize', () => {
+    resizeLoss();
+    drawLoss();
+  });
+}
+
 
 function resetRun(run, keepStart = true) {
   if (!keepStart) run.start = state.S.start.slice();
@@ -989,6 +1080,12 @@ function fmtParam(kind, v) {
 function renderLegend() {
   const host = $('legend');
   host.replaceChildren();
+  const all = document.createElement('button');
+  all.type = 'button';
+  all.className = 'item all';
+  all.dataset.runId = 'all';
+  all.textContent = 'Все';
+  host.appendChild(all);
   for (const run of state.runs) {
     const item = document.createElement('button');
     item.type = 'button';
@@ -1003,27 +1100,36 @@ function renderLegend() {
 
 function syncLegend() {
   document.querySelectorAll('.legend .item').forEach(el => {
+    if (el.dataset.runId === 'all') {
+      el.classList.toggle('selected', state.allSelected);
+      el.setAttribute('aria-pressed', String(state.allSelected));
+      return;
+    }
     const run = state.runs.find(item => item.id === el.dataset.runId);
-    el.classList.toggle('off', !run?.enabled);
-    el.classList.toggle('selected', run?.id === state.selectedRunId);
-    el.setAttribute('aria-pressed', String(run?.id === state.selectedRunId));
+    el.classList.toggle('selected', isRunSelected(run));
+    el.setAttribute('aria-pressed', String(isRunSelected(run)));
   });
   document.querySelectorAll('.run-card').forEach(card => {
     const run = state.runs.find(item => item.id === card.dataset.runId);
     if (!run) return;
-    card.classList.toggle('off', !run.enabled);
-    card.querySelector('.run-summary > span').textContent = run.enabled ? `${run.st.path.length - 1} шаг.` : 'выкл.';
+    card.querySelector('.run-summary > span').textContent = `${run.st.path.length - 1} шаг.`;
   });
 }
 
 function selectRun(id) {
-  if (!state.runs.some(run => run.id === id)) return;
-  state.selectedRunId = id;
+  if (id === 'all') {
+    state.allSelected = true;
+  } else {
+    if (!state.runs.some(run => run.id === id)) return;
+    state.allSelected = false;
+    state.selectedRunId = id;
+  }
   document.querySelectorAll('.run-card').forEach(card => {
-    const selected = card.dataset.runId === id;
+    const selected = isRunSelected(state.runs.find(run => run.id === card.dataset.runId));
     card.classList.toggle('selected', selected);
-    if (selected) card.open = true;
+    if (selected && !state.allSelected) card.open = true;
   });
+  syncLegend();
   refreshView();
 }
 
@@ -1057,15 +1163,16 @@ function bindParam(run, p, wrap) {
 
 function buildTrajectoryCards() {
   const host = $('trajectories');
+  const firstBuild = !host.querySelector('.run-card');
   const openIds = new Set([...host.querySelectorAll('.run-card')].filter(card => card.open).map(card => card.dataset.runId));
   host.replaceChildren();
 
   for (const run of state.runs) {
     const m = methodById(run.method);
     const card = document.createElement('details');
-    card.className = 'run-card' + (run.id === state.selectedRunId ? ' selected' : '');
+    card.className = 'run-card' + (isRunSelected(run) ? ' selected' : '');
     card.dataset.runId = run.id;
-    card.open = run.id === state.selectedRunId || openIds.has(run.id);
+    card.open = openIds.has(run.id) || (firstBuild && run.id === state.selectedRunId);
     card.style.setProperty('--m', `var(${run.color})`);
     card.addEventListener('toggle', () => {
       if (card.open && state.selectedRunId !== run.id) selectRun(run.id);
@@ -1073,7 +1180,7 @@ function buildTrajectoryCards() {
 
     const summary = document.createElement('summary');
     summary.className = 'run-summary';
-    summary.innerHTML = `<i class="m-dot"></i><b>${run.name}</b><span>${run.enabled ? `${run.st.path.length - 1} шаг.` : 'выкл.'}</span>`;
+    summary.innerHTML = `<i class="m-dot"></i><b>${run.name}</b><span>${`${run.st.path.length - 1} шаг.`}</span>`;
     card.appendChild(summary);
 
     const body = document.createElement('div');
@@ -1104,20 +1211,6 @@ function buildTrajectoryCards() {
     });
     methodGroup.appendChild(methodSelect);
     body.appendChild(methodGroup);
-
-    const enabledLabel = document.createElement('label');
-    enabledLabel.className = 'run-enabled';
-    const enabled = document.createElement('input');
-    enabled.type = 'checkbox';
-    enabled.checked = run.enabled;
-    enabled.addEventListener('change', () => {
-      run.enabled = enabled.checked;
-      if (!run.enabled) setRunning(false);
-      buildTrajectoryCards();
-      refreshView();
-    });
-    enabledLabel.append(enabled, document.createTextNode(' участвует в общем запуске'));
-    body.appendChild(enabledLabel);
 
     const params = document.createElement('div');
     params.className = 'method-params-box';
@@ -1236,7 +1329,6 @@ function buildSurfaceChips() {
       host.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       $('formula').textContent = S.formula;
-      $('surfaceInfo').textContent = S.info;
       buildStatic();
       resetAll(false);
       buildTrajectoryCards();
@@ -1245,7 +1337,6 @@ function buildSurfaceChips() {
     host.appendChild(chip);
   }
   $('formula').textContent = state.S.formula;
-  $('surfaceInfo').textContent = state.S.info;
 }
 
 function initControls() {
@@ -1274,10 +1365,11 @@ function initControls() {
       const px = ((e.clientX - rect.left) * W) / rect.width;
       const py = ((e.clientY - rect.top) * H) / rect.height;
       const [wx, wy] = toWorld(px, py);
-      const run = selectedRun();
-      run.start = [wx, wy];
-      setRunning(false);
-      resetRun(run);
+      for (const run of targetRuns()) {
+        run.start = [wx, wy];
+        setRunning(false);
+        resetRun(run);
+      }
       buildTrajectoryCards();
       refreshView();
     });
@@ -1289,6 +1381,7 @@ function initControls() {
     const run = createRun(method.id, state.S.start, state.runs.length);
     state.runs.push(run);
     state.selectedRunId = run.id;
+    state.allSelected = false;
     normalizeRunNames();
     buildTrajectoryCards();
     renderLegend();
@@ -1333,12 +1426,14 @@ function initControls() {
       const [xmin, ymin, xmax, ymax] = state.S.dom;
       const w = xmax - xmin;
       const h = ymax - ymin;
-      const run = selectedRun();
-      run.start = [
+      const start = [
         xmin + w * (0.1 + 0.8 * Math.random()),
         ymin + h * (0.1 + 0.8 * Math.random())
       ];
-      resetRun(run);
+      for (const run of state.runs) {
+        run.start = start.slice();
+        resetRun(run);
+      }
       buildTrajectoryCards();
       refreshView();
     });
@@ -1384,11 +1479,6 @@ function initControls() {
 
       cvField.style.display = mode === '2d' ? 'block' : 'none';
       cv3d.style.display    = mode === '3d' ? 'block' : 'none';
-      if ($('fieldHint')) {
-        $('fieldHint').textContent = mode === '3d'
-          ? 'Зажмите левую кнопку мыши для вращения поверхности, колесо мыши — зум.'
-          : 'Клик по полю меняет старт выбранной траектории. Каждая траектория настраивается и сбрасывается независимо.';
-      }
       drawField();
     });
   }
@@ -1426,7 +1516,7 @@ function initControls() {
     cv3d.addEventListener('wheel', e => {
       e.preventDefault();
       const factor = Math.exp(-e.deltaY * 0.0012);
-      state.cam3d.zoom = Math.max(0.5, Math.min(2.5, state.cam3d.zoom * factor));
+      state.cam3d.zoom = Math.max(1.0, Math.min(4, state.cam3d.zoom * factor));
       if (state.viewMode === '3d' && !state.running) drawField();
     }, { passive: false });
   }

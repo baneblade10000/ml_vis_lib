@@ -243,8 +243,21 @@ canvas {
   aspect-ratio: 1;
 }
 #cvLoss {
+  display: block;
   width: 100%;
   height: auto;
+}
+.loss-expand { flex: none; }
+
+/* Раскрытый график: карточка поверх страницы, график — почти во весь экран */
+#lossCard.expanded {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  z-index: 100;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 .legend {
   display: flex;
@@ -277,10 +290,6 @@ canvas {
   border-radius: var(--nn-radius-full);
   background: var(--m);
 }
-.legend .item.off {
-  opacity: 0.35;
-}
-
 /* ===== Таблицы ===== */
 
 .run-table {
@@ -325,7 +334,6 @@ canvas {
   cursor: pointer;
 }
 .status-item.selected { border-color: var(--m); }
-.status-item.off { opacity: 0.45; }
 .status-item-title,
 .status-item-meta {
   display: flex;
@@ -413,15 +421,6 @@ canvas {
 }
 .run-body { padding: 0 10px 10px; }
 .run-body .param-group { margin-bottom: 9px; }
-.run-enabled {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 4px 0 10px;
-  color: var(--nn-text-secondary);
-  font-size: 11px;
-}
-.run-enabled input { accent-color: var(--m); }
 .run-start { margin-top: 12px !important; }
 .run-start .param-input {
   flex: 1;
@@ -518,3 +517,8 @@ canvas {
   overflow-y: auto;
   flex: 1;
 }
+.legend .item.all {
+  margin-right: 4px;
+  font-weight: 600;
+}
+.legend .item.all::before { display: none; }

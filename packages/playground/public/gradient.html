@@ -30,14 +30,13 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
     <div class="card">
       <h2>Поверхность</h2>
       <div class="chips" id="surfaceChips"></div>
-      <p class="hint"><span id="formula"></span><br><span id="surfaceInfo"></span></p>
+      <p class="hint"><span id="formula"></span></p>
     </div>
 
     <div class="card trajectories-card">
       <h2>Траектории</h2>
       <div id="trajectories"></div>
       <button class="btn add-run" id="btnAddRun">+ Добавить траекторию</button>
-      <p class="hint">У каждой траектории свои метод, параметры, шум и старт. Настройки и рассчитанные шаги сохраняются в браузере.</p>
     </div>
 
     <div class="card">
@@ -77,7 +76,6 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
         <button class="btn" id="btnStepsDrawer">Шаги</button>
       </div>
 
-      <p class="hint">Клик по полю меняет старт выбранной траектории. Сброс и случайный старт не удаляют сохранённые настройки.</p>
     </div>
   </div>
 
@@ -99,19 +97,19 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
         <canvas id="cv3d" width="760" height="760" style="display:none;cursor:grab"></canvas>
       </div>
       <div class="legend" id="legend"></div>
-      <p class="hint" id="fieldHint">Тёмные области — малые значения функции; крестики — точки минимума; кружки — стартовые точки. Выберите траекторию в легенде или в панели слева.</p>
     </div>
 
     <div class="grid-2">
-      <div class="card">
-        <div class="plot-title"><span>Значение функции f по шагам</span></div>
-        <canvas id="cvLoss" width="620" height="210"></canvas>
+      <div class="card" id="lossCard">
+        <div class="plot-title">
+          <span>Значение функции f по шагам</span>
+          <button class="drawer-close loss-expand" id="btnLossExpand" title="Развернуть">⤢</button>
+        </div>
+        <canvas id="cvLoss" width="620" height="315"></canvas>
       </div>
       <div class="card" id="statusCard">
         <h2>Сравнение</h2>
         <div id="statusList" class="status-list"></div>
-        <p class="hint">Нажмите на траекторию, чтобы менять её старт кликом по полю и смотреть шаги.</p>
-        <p class="hint">«Сошёлся» — градиент стал нулевым; «разошёлся» — точка ушла за пределы области.</p>
       </div>
     </div>
   </div>
