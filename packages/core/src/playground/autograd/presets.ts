@@ -9,6 +9,7 @@ export type AutogradPresetId =
   | "hinge"
   | "twolayer"
   | "mlp"
+  | "xent"
 ;
 
 /**
@@ -116,6 +117,85 @@ function buildSigmoid(): AutogradGraph {
   graph.connect(one.id, out.id);
   graph.connect(denom.id, out.id);
   graph.setOutput(out.id);
+  return graph;
+}
+
+/**
+ * L = −(y·ln ŷ + (1−y)·ln(1−ŷ)) — the binary cross-entropy, the loss the
+ * sigmoid is trained with, with ŷ = σ(z) spelled out as in the "sigmoid"
+ * preset. The label y and the prediction ŷ each feed both terms, so each of
+ * their gradients sums over two paths.
+ */
+function buildXent(): AutogradGraph {
+  resetAutogradIdCounter(1);
+  const graph = new AutogradGraph();
+
+  const w1 = graph.addNode("input", { value: -2, symbol: "w1", position: at(0, 0) });
+  const x1 = graph.addNode("const", { value: 1, symbol: "x1", position: at(0, 1) });
+  const w2 = graph.addNode("input", { value: 1, symbol: "w2", position: at(0, 2) });
+  const x2 = graph.addNode("const", { value: 0.5, symbol: "x2", position: at(0, 3) });
+  const bias = graph.addNode("input", { value: 0.5, symbol: "b", position: at(1, 3.25) });
+
+  const m1 = graph.addNode("mul", { position: at(1, 0.5) });
+  const m2 = graph.addNode("mul", { position: at(1, 2.5) });
+  const z = graph.addNode("add", { symbol: "z", position: at(2, 3.25) });
+  const minusZ = graph.addNode("const", { value: -1, position: at(2, 4.25) });
+  const neg = graph.addNode("mul", { position: at(3, 3.75) });
+  const exp = graph.addNode("exp", { position: at(4, 3.75) });
+  const numerator = graph.addNode("const", { value: 1, position: at(4, 2.75) });
+  const denom = graph.addNode("add", { position: at(5, 3.75) });
+  const yhat = graph.addNode("div", { symbol: "ŷ", position: at(6, 3.75) });
+
+  // The y·ln ŷ term runs along row 2.75, above the prediction; (1−y)·ln(1−ŷ)
+  // runs below it. Each constant sits one row from the node it feeds.
+  const y = graph.addNode("input", { value: 1, symbol: "y", position: at(7, 1.75) });
+  const lnYhat = graph.addNode("ln", { position: at(7, 2.75) });
+  const termY = graph.addNode("mul", { position: at(8, 2.75) });
+
+  const oneMinusY = graph.addNode("const", { value: 1, position: at(7, 4) });
+  const diffY = graph.addNode("sub", { position: at(8, 5.5) });
+  const oneMinusYhat = graph.addNode("const", { value: 1, position: at(7, 4.85) });
+  const diffYhat = graph.addNode("sub", { position: at(9, 6.7) });
+  const lnDiffYhat = graph.addNode("ln", { position: at(10, 6.7) });
+  const termNotY = graph.addNode("mul", { position: at(11, 5.5) });
+
+  const sum = graph.addNode("add", { position: at(12, 3.75) });
+  const minusOne = graph.addNode("const", { value: -1, position: at(12.4, 4.75) });
+  const loss = graph.addNode("mul", { symbol: "L", position: at(13, 3.75) });
+
+  graph.connect(w1.id, m1.id);
+  graph.connect(x1.id, m1.id);
+  graph.connect(w2.id, m2.id);
+  graph.connect(x2.id, m2.id);
+  graph.connect(m1.id, z.id);
+  graph.connect(m2.id, z.id);
+  graph.connect(bias.id, z.id);
+  graph.connect(z.id, neg.id);
+  graph.connect(minusZ.id, neg.id);
+  graph.connect(neg.id, exp.id);
+  // The 1 goes in first: 1 + e^(-z) reads top to bottom, like its ports.
+  graph.connect(numerator.id, denom.id);
+  graph.connect(exp.id, denom.id);
+  graph.connect(numerator.id, yhat.id);
+  graph.connect(denom.id, yhat.id);
+
+  graph.connect(y.id, termY.id);
+  graph.connect(lnYhat.id, termY.id);
+  graph.connect(yhat.id, lnYhat.id);
+  // sub is positional: the minuend (the constant 1) goes in first.
+  graph.connect(oneMinusY.id, diffY.id);
+  graph.connect(y.id, diffY.id);
+  graph.connect(oneMinusYhat.id, diffYhat.id);
+  graph.connect(yhat.id, diffYhat.id);
+  graph.connect(diffY.id, termNotY.id);
+  graph.connect(diffYhat.id, lnDiffYhat.id);
+  graph.connect(lnDiffYhat.id, termNotY.id);
+
+  graph.connect(termY.id, sum.id);
+  graph.connect(termNotY.id, sum.id);
+  graph.connect(sum.id, loss.id);
+  graph.connect(minusOne.id, loss.id);
+  graph.setOutput(loss.id);
   return graph;
 }
 
@@ -255,6 +335,7 @@ const PRESET_BUILDERS: Record<AutogradPresetId, () => AutogradGraph> = {
   hinge: buildHinge,
   twolayer: buildTwoLayer,
   mlp: buildMlp,
+  xent: buildXent,
 };
 
 /**
@@ -273,4 +354,5 @@ export const AUTOGRAD_PRESETS: AutogradPresetId[] = [
   "hinge",
   "twolayer",
   "mlp",
+  "xent",
 ];

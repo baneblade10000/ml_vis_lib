@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { autogradNodeSymbol, type AutogradGraph } from "@ml-vis/core/autograd";
 import { useAutogradMessages } from "./messages";
 
@@ -29,6 +30,9 @@ export function AutogradInspector({
 }) {
   void version;
   const t = useAutogradMessages();
+  // The symbol field mid-edit: a variable may be emptied while typing, and only
+  // the committed value (on blur) names the node again.
+  const [symbolDraft, setSymbolDraft] = useState<{ id: string; text: string } | null>(null);
   const node = selectedNodeId ? graph.getNode(selectedNodeId) : undefined;
   const edge = selectedEdgeId ? graph.edges.get(selectedEdgeId) : undefined;
 
@@ -76,7 +80,7 @@ export function AutogradInspector({
     <div className="nn-network-inspector">
       <div className="nn-network-inspector-title">{graph.labelOf(node)}</div>
       <div className="nn-network-inspector-row">
-        <span className="label">{t.inspectorOp}</span>
+        <span className="label">{node.isLeaf ? t.inspectorKindArg : t.inspectorKindFn}</span>
         <span className="value">{t.opLabels[node.op]}</span>
       </div>
 
@@ -85,13 +89,20 @@ export function AutogradInspector({
         <input
           type="text"
           className="nn-select nn-select--dock ag-value-input"
-          value={autogradNodeSymbol(node)}
-          placeholder="x, z, ŷ, α1"
-          onChange={(e) => onSetNodeSymbol(node.id, e.target.value)}
+          value={symbolDraft?.id === node.id ? symbolDraft.text : autogradNodeSymbol(node)}
+          placeholder={node.op === "input" ? "x" : "x, z, ŷ, α1"}
+          onChange={(e) => {
+            setSymbolDraft({ id: node.id, text: e.target.value });
+            if (node.op !== "input" || e.target.value.trim() !== "") onSetNodeSymbol(node.id, e.target.value);
+          }}
+          onBlur={() => {
+            // A variable cannot stay nameless: an emptied field gets its name back
+            if (symbolDraft?.id === node.id && symbolDraft.text.trim() === "") onSetNodeSymbol(node.id, "");
+            setSymbolDraft(null);
+          }}
           data-testid="autograd-symbol-input"
         />
       </label>
-      {!node.isLeaf && <div className="ag-symbol-hint">{t.inspectorSymbolHint}</div>}
 
       {node.isLeaf ? (
         <label className="ag-value-field">
@@ -111,7 +122,7 @@ export function AutogradInspector({
         </div>
       )}
 
-      {graph.hasGrad(node.id) && (
+      {graph.hasShownGrad(node.id) && (
         <div className="nn-network-inspector-row">
           <span className="label">{t.grad}</span>
           <span className="value">{fmt(node.grad)}</span>

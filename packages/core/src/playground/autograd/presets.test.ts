@@ -30,6 +30,8 @@ const EXPECTED_OUTPUT: Record<AutogradPresetId, number> = {
   hinge: Math.max(0, 1 - -1 * (1 * 2 + 0.5)),
   twolayer: Math.tanh(-0.5 * Math.tanh(1 * 2 - 1) + 0.25),
   mlp: h1 - h2 + 0.5 * h3 + 0.1,
+  // ŷ = σ(-1); with y = 1 only the y·ln ŷ term is left
+  xent: -Math.log(1 / (1 + Math.exp(1))),
 };
 
 /** Central finite difference of the output with respect to one leaf. */

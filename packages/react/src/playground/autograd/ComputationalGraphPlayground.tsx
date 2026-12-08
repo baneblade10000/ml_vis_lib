@@ -139,6 +139,7 @@ export function ComputationalGraphPlayground({
 
   const presetLabels: Record<AutogradPresetId, string> = {
     empty: t.presetEmpty,
+    xent: t.presetXent,
     expr: t.presetExpr,
     neuron: t.presetNeuron,
     sigmoid: t.presetSigmoid,

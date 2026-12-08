@@ -7,6 +7,7 @@ export type AutogradOp =
   | "div"
   | "neg"
   | "exp"
+  | "ln"
   | "tanh"
   | "relu";
 
@@ -76,6 +77,7 @@ export const OP_SPECS: Record<AutogradOp, OpSpec> = {
   div: { symbol: "÷", label: "Divide", arity: 2, ordered: true, leaf: false },
   neg: { symbol: "±", label: "Negate", arity: 1, ordered: false, leaf: false },
   exp: { symbol: "eˣ", label: "Exp", arity: 1, ordered: false, leaf: false },
+  ln: { symbol: "ln", label: "Ln", arity: 1, ordered: false, leaf: false },
   tanh: { symbol: "tanh", label: "Tanh", arity: 1, ordered: false, leaf: false },
   relu: { symbol: "relu", label: "ReLU", arity: 1, ordered: false, leaf: false },
 };
@@ -89,6 +91,7 @@ export const AUTOGRAD_PALETTE_OPS: AutogradOp[] = [
   "sub",
   "div",
   "exp",
+  "ln",
   "tanh",
   "relu",
 ];

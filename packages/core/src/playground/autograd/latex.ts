@@ -204,6 +204,8 @@ function expressionFor(
       };
     case "exp":
       return atom(`e^{${operands[0].text}}`);
+    case "ln":
+      return atom(`\\ln\\left(${operands[0].text}\\right)`);
     case "tanh":
       return atom(`\\tanh\\left(${operands[0].text}\\right)`);
     case "relu":

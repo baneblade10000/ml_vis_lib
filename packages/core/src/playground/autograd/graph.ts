@@ -127,7 +127,9 @@ export function unnamedInputName(index: number): string {
  */
 function wrapLabel(operand: string, wrapAdditive: boolean): string {
   if (!wrapAdditive) return operand;
-  const hasSum = /[+−]/.test(operand) && !/^\(.*\)$/.test(operand);
+  // A whole function call, ln(a+b) or e^(a+b), already groups its argument.
+  const isCall = /^(?:[a-z]+|e\^)\(.*\)$/.test(operand);
+  const hasSum = /[+−]/.test(operand) && !isCall && !/^\(.*\)$/.test(operand);
   return hasSum ? `(${operand})` : operand;
 }
 
@@ -248,6 +250,8 @@ export class AutogradGraph {
         return `−${wrapLabel(operands[0], true)}`;
       case "exp":
         return `e^${wrapLabel(operands[0], true)}`;
+      case "ln":
+        return `ln(${operands[0]})`;
       case "tanh":
         return `tanh(${operands[0]})`;
       case "relu":
@@ -418,6 +422,19 @@ export class AutogradGraph {
     return this.nodes.has(nodeId) && (this.gradIds.has(nodeId) || this.isBackwardComplete());
   }
 
+  /**
+   * Whether nothing reads the node. Its gradient is the seed d(out)/d(out) = 1
+   * when it is the output and 0 otherwise, so there is nothing to show for it.
+   */
+  isSink(nodeId: string): boolean {
+    return this.nodes.has(nodeId) && ![...this.edges.values()].some((edge) => edge.source === nodeId);
+  }
+
+  /** Whether the node has a gradient worth showing: a known one, on a node other than a sink. */
+  hasShownGrad(nodeId: string): boolean {
+    return this.hasGrad(nodeId) && !this.isSink(nodeId);
+  }
+
   /** Whether the edge's local derivative is known: once the backward pass went through the operation it feeds. */
   hasLocalDer(edgeId: string): boolean {
     const edge = this.edges.get(edgeId);
@@ -526,9 +543,29 @@ export class AutogradGraph {
       const source = this.nodes.get(edge.source);
       if (source) {
         source.grad += node.grad * local;
-        this.gradIds.add(source.id);
       }
     }
+  }
+
+  /**
+   * Mark the inputs of the done operations whose gradient is final. The sum
+   * is complete only once every consumer has contributed: an input that feeds
+   * other operations too still awaits their share.
+   */
+  private markFinalGradients(doneIds: string[]): void {
+    for (const id of doneIds) {
+      for (const edge of this.inputEdges(id)) {
+        if (this.isGradFinal(edge.source)) this.gradIds.add(edge.source);
+      }
+    }
+  }
+
+  /**
+   * Whether every operation reading the node has pushed its gradient
+   * through, so its sum is final: nothing left to add to it.
+   */
+  private isGradFinal(nodeId: string): boolean {
+    return this.outputEdges(nodeId).every((edge) => this.backwardIds.has(edge.target));
   }
 
   /** Start the backward pass from scratch: zero every gradient, then seed the output's with d(output)/d(output) = 1. */
@@ -570,6 +607,7 @@ export class AutogradGraph {
       this.propagate(node);
       this.backwardIds.add(node.id);
     }
+    this.markFinalGradients(this.topoOrder);
   }
 
   /**
@@ -595,6 +633,7 @@ export class AutogradGraph {
         this.propagate(this.nodes.get(id)!);
         this.backwardIds.add(id);
       }
+      this.markFinalGradients(next.ids);
     }
     this.last = next;
     return next;

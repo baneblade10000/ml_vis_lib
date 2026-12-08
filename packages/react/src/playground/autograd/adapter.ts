@@ -168,7 +168,7 @@ export function autogradToFlow(
         grad: node.grad,
         isLeaf: node.isLeaf,
         isOutput,
-        showGrad: graph.hasGrad(node.id),
+        showGrad: graph.hasShownGrad(node.id),
         computed: graph.isComputed(node.id),
         inputPorts,
         step: stepOf(node.id),

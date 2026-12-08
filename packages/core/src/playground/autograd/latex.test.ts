@@ -99,3 +99,30 @@ describe("numbers in products", () => {
     expect(product("sub", ["input", 0, "z"], ["const", 2])).toEqual(["z−2", "f = z - 2"]);
   });
 });
+
+describe("ln", () => {
+  function logarithm(value: number) {
+    const graph = new AutogradGraph();
+    const x = graph.addNode("input", { value, symbol: "x" });
+    const out = graph.addNode("ln");
+    graph.connect(x.id, out.id);
+    graph.setOutput(out.id);
+    graph.forward();
+    graph.backward();
+    return { graph, out, x };
+  }
+
+  it("reads as ln and differentiates to 1/x", () => {
+    const { graph, out, x } = logarithm(2);
+    expect(graph.labelOf(out)).toBe("ln(x)");
+    expect(autogradToLatex(graph)).toEqual(["f = \\ln\\left(x\\right)"]);
+    expect(out.value).toBeCloseTo(Math.log(2), 12);
+    expect(x.grad).toBeCloseTo(0.5, 12);
+  });
+
+  it("is undefined off its domain", () => {
+    const { out, x } = logarithm(-1);
+    expect(out.value).toBeNaN();
+    expect(x.grad).toBeNaN();
+  });
+});

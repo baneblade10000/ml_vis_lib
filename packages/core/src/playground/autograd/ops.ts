@@ -18,6 +18,8 @@ export function evaluateOp(op: AutogradOp, inputs: number[]): number {
       return -(inputs[0] ?? 0);
     case "exp":
       return Math.exp(inputs[0] ?? 0);
+    case "ln":
+      return Math.log(inputs[0] ?? 0);
     case "tanh":
       return Math.tanh(inputs[0] ?? 0);
     case "relu":
@@ -50,6 +52,9 @@ export function localDerivatives(op: AutogradOp, inputs: number[], out: number):
       return [-1];
     case "exp":
       return [out];
+    case "ln":
+      // 1/x; off the domain the value is NaN, and so is the derivative
+      return [Number.isNaN(out) ? NaN : 1 / (inputs[0] ?? 0)];
     case "tanh":
       return [1 - out * out];
     case "relu":

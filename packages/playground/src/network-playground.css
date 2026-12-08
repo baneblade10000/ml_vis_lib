@@ -2646,11 +2646,13 @@
   width: 100%;
 }
 
-.ag-symbol-hint {
-  margin-top: -0.25rem;
-  color: var(--nn-text-muted);
-  font-size: 0.625rem;
-  line-height: 1.4;
+/* A text field borrowing the select's box: no dropdown arrow, left-aligned. */
+.ag-value-field .ag-value-input {
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  background-image: none;
+  text-align: left;
+  cursor: text;
 }
 
 .nn-flow-dock--right.ag-latex-panel {

@@ -385,12 +385,43 @@ describe("AutogradGraph steps independent operations together", () => {
   });
 
   /** The forward pass of each preset, wave by wave. */
-  const FORWARD_WAVES: [AutogradPresetId, string[][]][] = [
+  /** The third entry is the backward pass, when it is not the forward one reversed. */
+  const FORWARD_WAVES: [AutogradPresetId, string[][], string[][]?][] = [
     ["expr", [["a+b"], ["(a+b)·c"]]],
     ["neuron", [["w1·x1", "w2·x2"], ["Σ"], ["tanh(Σ)"]]],
     ["sigmoid", [["w1·x1", "w2·x2"], ["z"], ["−z"], ["e^(−z)"], ["1+e^(−z)"], ["σ"]]],
     ["hinge", [["w·x"], ["ŷ"], ["y·ŷ"], ["1−y·ŷ"], ["L"]]],
     ["twolayer", [["w1·x"], ["z1"], ["h"], ["w2·h"], ["z2"], ["ŷ"]]],
+    [
+      "xent",
+      [
+        ["1−y", "w1·x1", "w2·x2"],
+        ["z"],
+        ["−z"],
+        ["e^(−z)"],
+        ["1+e^(−z)"],
+        ["ŷ"],
+        ["1−ŷ", "ln(ŷ)"],
+        ["ln(1−ŷ)", "y·ln(ŷ)"],
+        ["(1−y)·ln(1−ŷ)"],
+        ["y·ln(ŷ)+(1−y)·ln(1−ŷ)"],
+        ["L"],
+      ],
+      // Both summands are ready at once on the way back, whatever their forward depth
+      [
+        ["L"],
+        ["y·ln(ŷ)+(1−y)·ln(1−ŷ)"],
+        ["(1−y)·ln(1−ŷ)", "y·ln(ŷ)"],
+        ["1−y", "ln(1−ŷ)", "ln(ŷ)"],
+        ["1−ŷ"],
+        ["ŷ"],
+        ["1+e^(−z)"],
+        ["e^(−z)"],
+        ["−z"],
+        ["z"],
+        ["w1·x1", "w2·x2"],
+      ],
+    ],
     [
       "mlp",
       [
@@ -403,7 +434,7 @@ describe("AutogradGraph steps independent operations together", () => {
     ],
   ];
 
-  it.each(FORWARD_WAVES)("preset %s steps through one wave of independent operations at a time", (preset, forward) => {
+  it.each(FORWARD_WAVES)("preset %s steps through one wave of independent operations at a time", (preset, forward, backward) => {
     const g = buildAutogradPreset(preset);
     const waves: string[][] = [];
     let s = g.step();
@@ -412,7 +443,7 @@ describe("AutogradGraph steps independent operations together", () => {
 
     const back: string[][] = [];
     for (; s !== null; s = g.step()) back.push(taken(g, s));
-    expect(back).toEqual(forward.slice().reverse());
+    expect(back).toEqual(backward ?? forward.slice().reverse());
   });
 });
 
@@ -601,5 +632,65 @@ describe("AutogradGraph input ports", () => {
       inputs[1].id,
       inputs[0].id,
     ]);
+  });
+});
+
+describe("AutogradGraph shown gradients", () => {
+  it("hides the seed gradient of a sink and keeps every other one", () => {
+    const g = new AutogradGraph();
+    const a = g.addNode("input", { value: 2, symbol: "a" });
+    const b = g.addNode("input", { value: -3, symbol: "b" });
+    const sum = g.addNode("add");
+    g.connect(a.id, sum.id);
+    g.connect(b.id, sum.id);
+    g.setOutput(sum.id);
+    g.forward();
+    g.backward();
+
+    expect(g.hasShownGrad(sum.id)).toBe(false);
+    expect(g.hasGrad(sum.id)).toBe(true);
+    expect(g.hasShownGrad(a.id)).toBe(true);
+  });
+
+  it("hides the zero gradient of a disconnected node as well", () => {
+    const g = new AutogradGraph();
+    const stray = g.addNode("input", { value: 1, symbol: "q" });
+    g.backward();
+
+    expect(g.hasGrad(stray.id)).toBe(true);
+    expect(g.hasShownGrad(stray.id)).toBe(false);
+  });
+});
+
+describe("AutogradGraph gradient of a shared input", () => {
+  it("is shown only once every consumer has contributed to it", () => {
+    const g = new AutogradGraph();
+    const a = g.addNode("input", { value: 2, symbol: "a" });
+    const b = g.addNode("input", { value: 3, symbol: "b" });
+    const prod = g.addNode("mul");
+    const out = g.addNode("add");
+    g.connect(a.id, prod.id);
+    g.connect(b.id, prod.id);
+    g.connect(a.id, out.id);
+    g.connect(prod.id, out.id);
+    g.setOutput(out.id);
+    g.forward();
+    g.backward();
+
+    const whole = a.grad;
+    g.resetPasses();
+    g.forward();
+
+    // out pushes its share to a, but the product a·b has not pushed its own yet.
+    // The product's own gradient is complete with out: it feeds nothing else.
+    expect(g.step()).toEqual({ ids: [out.id], pass: "backward" });
+    expect(g.hasGrad(prod.id)).toBe(true);
+    expect(a.grad).toBe(1);
+    expect(g.hasGrad(a.id)).toBe(false);
+    expect(g.hasGrad(b.id)).toBe(false);
+
+    expect(g.step()).toEqual({ ids: [prod.id], pass: "backward" });
+    expect(a.grad).toBe(whole);
+    expect(g.hasGrad(a.id)).toBe(true);
   });
 });

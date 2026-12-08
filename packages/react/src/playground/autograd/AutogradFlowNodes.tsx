@@ -55,7 +55,7 @@ function gradInk(op: AutogradOp, grad: number): string {
 /** A single atom (a letter, word, or number) needs no parentheses in a fraction.
     Operators hide both as symbols and as LaTeX commands: \cdot in x_{1} \cdot w_{1}. */
 function isAtomLatex(tex: string): boolean {
-  return !/[+\u2212\u00b7\u00d7\u00f7/-]|\\(cdot|times|frac|tanh|operatorname|sum)/.test(tex);
+  return !/[+\u2212\u00b7\u00d7\u00f7/-]|\\(cdot|times|frac|tanh|ln|operatorname|sum)/.test(tex);
 }
 
 /** A differential fraction with its value, e.g. ∂f/∂a = 2, typeset by KaTeX. */

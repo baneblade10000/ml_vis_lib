@@ -15,6 +15,7 @@ export type AutogradMessages = {
   reset: string;
   preset: string;
   presetEmpty: string;
+  presetXent: string;
   presetExpr: string;
   presetNeuron: string;
   presetSigmoid: string;
@@ -23,15 +24,15 @@ export type AutogradMessages = {
   presetMlp: string;
   argBlocks: string;
   fnBlocks: string;
-  paletteHint: string;
   value: string;
   grad: string;
   inspectorEmpty: string;
   inspectorNode: string;
   inspectorEdge: string;
-  inspectorOp: string;
+  /** The kind of a node in the inspector: an argument (a leaf) or a function (an operation). */
+  inspectorKindArg: string;
+  inspectorKindFn: string;
   inspectorSymbol: string;
-  inspectorSymbolHint: string;
   inspectorValue: string;
   inspectorLocalDer: string;
   inspectorFrom: string;
@@ -53,6 +54,7 @@ const OP_LABELS_EN: Record<string, string> = {
   div: "Divide",
   neg: "Negate",
   exp: "Exp",
+  ln: "Ln",
   tanh: "Tanh",
   relu: "ReLU",
 };
@@ -66,6 +68,7 @@ const OP_LABELS_RU: Record<string, string> = {
   div: "Деление",
   neg: "Отрицание",
   exp: "Exp",
+  ln: "Логарифм",
   tanh: "Tanh",
   relu: "ReLU",
 };
@@ -85,23 +88,23 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     reset: "Reset",
     preset: "Preset",
     presetEmpty: "Empty graph",
+    presetXent: "Cross-entropy −(y·ln ŷ + (1−y)·ln(1−ŷ))",
     presetExpr: "(a + b) · c",
     presetNeuron: "Neuron tanh(w·x + b)",
-    presetSigmoid: "Sigmoid σ(w·x + b)",
+    presetSigmoid: "σ(w·x + b)",
     presetHinge: "Hinge loss max(0, 1 − y·ŷ)",
     presetTwoLayer: "Two-layer network",
     presetMlp: "MLP 2 → 3 → 1",
     argBlocks: "Arguments",
     fnBlocks: "Functions",
-    paletteHint: "Click or drag onto canvas · Connect handles · Del to remove",
     value: "value",
     grad: "grad",
     inspectorEmpty: "Select a node or edge",
     inspectorNode: "Node",
     inspectorEdge: "Edge",
-    inspectorOp: "Operation",
-    inspectorSymbol: "Symbol",
-    inspectorSymbolHint: "An operation with a symbol gets its own LaTeX definition; leave it empty to inline the operation",
+    inspectorKindArg: "Argument",
+    inspectorKindFn: "Function",
+    inspectorSymbol: "Name",
     inspectorValue: "Value",
     inspectorLocalDer: "Local ∂",
     inspectorFrom: "From",
@@ -126,23 +129,23 @@ export const autogradMessages: Record<Locale, AutogradMessages> = {
     reset: "Сброс",
     preset: "Пример",
     presetEmpty: "Пустой",
+    presetXent: "Кросс-энтропия −(y·ln ŷ + (1−y)·ln(1−ŷ))",
     presetExpr: "(a + b) · c",
     presetNeuron: "Нейрон tanh(w·x + b)",
-    presetSigmoid: "Сигмоид σ(w·x + b)",
+    presetSigmoid: "σ(w·x + b)",
     presetHinge: "Hinge loss max(0, 1 − y·ŷ)",
     presetTwoLayer: "Двухслойная сеть",
     presetMlp: "MLP 2 → 3 → 1",
     argBlocks: "Аргументы",
     fnBlocks: "Функции",
-    paletteHint: "Клик или перетаскивание на холст · Соединяйте порты · Del — удалить",
     value: "значение",
     grad: "градиент",
     inspectorEmpty: "Выберите узел или ребро",
     inspectorNode: "Узел",
     inspectorEdge: "Ребро",
-    inspectorOp: "Операция",
-    inspectorSymbol: "Символ",
-    inspectorSymbolHint: "Операция с символом получает отдельную строку в LaTeX; без символа подставляется в основную формулу",
+    inspectorKindArg: "Аргумент",
+    inspectorKindFn: "Функция",
+    inspectorSymbol: "Имя",
     inspectorValue: "Значение",
     inspectorLocalDer: "Локальная ∂",
     inspectorFrom: "Откуда",

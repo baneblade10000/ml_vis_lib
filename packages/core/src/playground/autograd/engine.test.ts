@@ -162,3 +162,26 @@ describe("CompGraphEngine", () => {
     expectNothingComputed(engine, 4);
   });
 });
+
+describe("CompGraphEngine variable names", () => {
+  it("names a new variable x1, x2, … and never leaves one nameless", () => {
+    const engine = new CompGraphEngine();
+    const first = engine.addPaletteNode("input", { x: 0, y: 0 });
+    const second = engine.addPaletteNode("input", { x: 0, y: 100 });
+    expect(engine.graph.getNode(first)!.symbol).toBe("x1");
+    expect(engine.graph.getNode(second)!.symbol).toBe("x2");
+
+    // the preset's inputs are named a, b, c: x1 is taken by the node added above
+    engine.setNodeSymbol(first, "x2");
+    engine.setNodeSymbol(second, "");
+    expect(engine.graph.getNode(second)!.symbol).toBe("x1");
+
+    // an operation and a constant may stay nameless
+    const sum = engine.addPaletteNode("add", { x: 200, y: 0 });
+    const konst = engine.addPaletteNode("const", { x: 0, y: 200 });
+    engine.setNodeSymbol(sum, "");
+    engine.setNodeSymbol(konst, "");
+    expect(engine.graph.getNode(sum)!.named).toBe(false);
+    expect(engine.graph.getNode(konst)!.named).toBe(false);
+  });
+});

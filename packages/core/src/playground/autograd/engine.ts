@@ -37,7 +37,9 @@ export class CompGraphEngine {
   /** Add a palette node at the given canvas position. Leaf nodes get a default value. */
   addPaletteNode(op: AutogradOp, position: AutogradPosition): string {
     const value = op === "const" ? 1 : 0;
-    const node = this.graph.addNode(op, { position, value });
+    // A variable cannot go nameless: a new one starts as x1, x2, …
+    const symbol = op === "input" ? this.freeInputName() : undefined;
+    const node = this.graph.addNode(op, { position, value, symbol });
     this.invalidate();
     return node.id;
   }
@@ -80,8 +82,21 @@ export class CompGraphEngine {
   setNodeSymbol(nodeId: string, symbol: string): boolean {
     const node = this.graph.getNode(nodeId);
     if (!node) return false;
-    node.symbol = symbol.trim();
+    // A variable must keep a name: clearing it gives the next free x-number
+    node.symbol = node.op === "input" && !symbol.trim() ? this.freeInputName() : symbol.trim();
     return true;
+  }
+
+  /** x1, x2, … — the first the graph's nodes do not use as a symbol. */
+  freeInputName(): string {
+    const taken = new Set(
+      [...this.graph.nodes.values()]
+        .filter((node) => node.named)
+        .map((node) => node.symbol!.trim().toLowerCase()),
+    );
+    let index = 1;
+    while (taken.has(`x${index}`)) index += 1;
+    return `x${index}`;
   }
 
   /** Update an editable leaf (input / const) scalar; every computed value and gradient goes stale with it. */

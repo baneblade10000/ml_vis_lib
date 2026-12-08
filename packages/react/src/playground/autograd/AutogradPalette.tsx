@@ -45,7 +45,7 @@ function PaletteGroup({
             title={t.opLabels[op]}
           >
             <span
-              className={`nn-network-palette-icon ag-palette-icon${OP_SPECS[op].symbol.length > 2 ? " ag-palette-icon--word" : ""}`}
+              className={`nn-network-palette-icon ag-palette-icon${/^[a-z]{2,}$/.test(OP_SPECS[op].symbol) ? " ag-palette-icon--word" : ""}`}
             >
               {op === "input" ? (
                 <span
@@ -74,7 +74,6 @@ export function AutogradPalette({ onAddOp }: { onAddOp: (op: AutogradOp) => void
     <div className="nn-network-palette ag-palette" data-testid="autograd-palette">
       <PaletteGroup title={t.argBlocks} ops={ARG_OPS} onAddOp={onAddOp} />
       <PaletteGroup title={t.fnBlocks} ops={FN_OPS} onAddOp={onAddOp} />
-      <p className="nn-network-palette-hint">{t.paletteHint}</p>
     </div>
   );
 }
