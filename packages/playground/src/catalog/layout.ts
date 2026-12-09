@@ -86,8 +86,26 @@ const CARD_GAP = 8;
 const CARD_INDENT = 16;
 /** Gap between section containers, both axes. */
 const CONTAINER_GAP = 80;
-/** Number of vertical columns the sections are split into. */
-const COLUMNS = 5;
+
+/**
+ * Hand-tuned freeform placement of the section containers — a board of
+ * clusters instead of a column grid: dl-architectures sits top-centre,
+ * generative to its upper right, dl-intro centre-left with supervised far
+ * left, optimization far right with math under it, rl lower-centre,
+ * evaluation lower-left and theory at the bottom — mirroring the dependency
+ * flow (top → bottom) with wide whitespace between the clusters.
+ */
+const SECTION_SPOTS: Record<string, { x: number; y: number }> = {
+  "dl-architectures": { x: 1080, y: 0 },
+  generative: { x: 1660, y: 300 },
+  "dl-intro": { x: 600, y: 420 },
+  supervised: { x: 40, y: 560 },
+  optimization: { x: 1960, y: 800 },
+  math: { x: 1960, y: 1380 },
+  rl: { x: 1160, y: 1160 },
+  evaluation: { x: 480, y: 1420 },
+  theory: { x: 860, y: 1750 },
+};
 
 export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };
 export const CARD_SIZE = { width: CARD_WIDTH, height: CARD_HEIGHT };
@@ -133,11 +151,11 @@ export const CONTAINER_STACK = {
 };
 
 /**
- * Grid of section containers: each chapter becomes a block, its subtopics
- * and their visualization cards live inside. The root of the knowledge tree
- * is not drawn. Chapters flow top → bottom in columns, left → right, the
- * way a multi-column table of contents reads. Columns are contiguous runs
- * of chapters, split so the tallest column is as short as possible.
+ * Freeform board of section containers: each chapter becomes a block placed
+ * at its hand-tuned spot (see SECTION_SPOTS), its subtopics and their
+ * visualization cards live inside. The root of the knowledge tree is not
+ * drawn. Sections appear in tree order; a section without a spot falls back
+ * to a stacked position under the previous one.
  */
 export function computeKnowledgeTreeLayout(
   resolveCard: (kind: "viz" | "theory", id: string) => { exists: boolean } = (kind, id) => ({
@@ -197,71 +215,52 @@ export function computeKnowledgeTreeLayout(
     return { section, rows, height: cursorY - SUBTOPIC_GAP + CONTAINER_PAD, vizCount: subtreeViz };
   });
 
-  // Linear partition: cut the chapter sequence into COLUMNS contiguous runs
-  // minimising the tallest run. best[k][n] is that minimum for the first n
-  // chapters in k columns; the cuts are replayed from `split`.
+  // Place each chapter at its hand-tuned spot; the rows and cards were laid
+  // out inside while packing. A section without a spot stacks under the
+  // previous one at the previous x.
   const count = packed.length;
-  const columnCount = Math.min(COLUMNS, count);
-  const prefix = [0];
-  for (const item of packed) prefix.push(prefix[prefix.length - 1] + item.height + CONTAINER_GAP);
-  const runHeight = (from: number, to: number) => prefix[to] - prefix[from] - CONTAINER_GAP;
-  const best: number[][] = Array.from({ length: columnCount + 1 }, () => Array(count + 1).fill(Infinity));
-  const split: number[][] = Array.from({ length: columnCount + 1 }, () => Array(count + 1).fill(0));
-  best[0][0] = 0;
-  for (let k = 1; k <= columnCount; k++) {
-    for (let n = k; n <= count; n++) {
-      for (let m = k - 1; m < n; m++) {
-        const cost = Math.max(best[k - 1][m], runHeight(m, n));
-        if (cost < best[k][n]) {
-          best[k][n] = cost;
-          split[k][n] = m;
-        }
+  let fallbackX = 0;
+  let fallbackY = 0;
+  for (let index = 0; index < count; index++) {
+    const { section, rows, height, vizCount } = packed[index];
+    const spot = SECTION_SPOTS[section.id] ?? { x: fallbackX, y: fallbackY };
+    for (const row of rows) {
+      nodes.push(row.node);
+      for (const card of row.cards) {
+        cards.push(card);
       }
     }
-  }
-  const starts: number[] = [];
-  for (let k = columnCount, n = count; k > 0; n = split[k][n], k--) starts.push(split[k][n]);
-  starts.reverse();
-
-  for (let column = 0; column < columnCount; column++) {
-    const x = column * (containerWidth + CONTAINER_GAP);
-    let y = 0;
-    for (let index = starts[column]; index < (starts[column + 1] ?? count); index++) {
-      const { section, rows, height, vizCount } = packed[index];
-      for (const row of rows) {
-        nodes.push(row.node);
-        for (const card of row.cards) {
-            cards.push(card);
-        }
-      }
-      containers.push({
-        id: section.id,
-        kind: "section",
-        accent: section.accent ?? "#334155",
-        vizCount,
-        x,
-        y,
-        width: containerWidth,
-        height,
-      });
-      y += height + CONTAINER_GAP;
-    }
+    containers.push({
+      id: section.id,
+      kind: "section",
+      accent: section.accent ?? "#334155",
+      vizCount,
+      x: spot.x,
+      y: spot.y,
+      width: containerWidth,
+      height,
+    });
+    fallbackX = spot.x;
+    fallbackY = spot.y + height + CONTAINER_GAP;
   }
 
-  // Progression edges between containers: attach to the facing borders —
-  // bottom→top inside a column, left↔right across columns.
+  // Progression edges between containers: attach to the facing borders. The
+  // dominant axis of the offset picks the pair — horizontal when |dx| ≥ |dy|
+  // (right↔left), vertical otherwise (bottom↔top).
   const containerById = new Map(containers.map((c) => [c.id, c]));
   const links: CatalogSectionLink[] = [];
   for (const link of SECTION_LINKS) {
     const from = containerById.get(link.from);
     const to = containerById.get(link.to);
     if (!from || !to) continue;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
     let sourceAnchor: CatalogAnchor;
     let targetAnchor: CatalogAnchor;
-    if (Math.abs(from.y - to.y) < 1) {
-      [sourceAnchor, targetAnchor] = to.x > from.x ? ["right", "left"] : ["left", "right"];
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      [sourceAnchor, targetAnchor] = dx > 0 ? ["right", "left"] : ["left", "right"];
     } else {
-      [sourceAnchor, targetAnchor] = to.y > from.y ? ["bottom", "top"] : ["top", "bottom"];
+      [sourceAnchor, targetAnchor] = dy > 0 ? ["bottom", "top"] : ["top", "bottom"];
     }
     links.push({ source: from.id, target: to.id, sourceAnchor, targetAnchor, accent: from.accent });
   }
