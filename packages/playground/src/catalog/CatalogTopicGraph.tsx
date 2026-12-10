@@ -99,7 +99,25 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
 
   const vizById = new Map(visualizations.map((viz) => [viz.id, viz]));
   const theoryById = new Map(theoryBlocks.map((block) => [block.id, block]));
-  const isNodeDimmed = (id: string) => searching && !lit.has(id);
+  // CONCEPT BRANCH ONLY: a concept card has no page, so searchCatalog does
+  // not index it. Match it by its own text, the way the search matches real
+  // cards, and light its subtopic and section with it.
+  const needle = query.trim().toLowerCase();
+  const conceptLit = new Set<string>();
+  if (needle.length > 0) {
+    for (const placement of layout.nodes) {
+      const concept = placement.vizCount === 0 ? conceptCards[placement.id] : undefined;
+      if (!concept) continue;
+      const hit = [concept.title[locale], concept.description[locale]].some((text) =>
+        text.toLowerCase().includes(needle),
+      );
+      if (hit) {
+        conceptLit.add(placement.id);
+        conceptLit.add(placement.containerId);
+      }
+    }
+  }
+  const isNodeDimmed = (id: string) => searching && !lit.has(id) && !conceptLit.has(id);
   const isCardDimmed = (cardNodeId: string) => searching && !lit.has(cardNodeId);
 
   const nodes: CatalogFlowNode[] = [];
@@ -135,7 +153,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
       ghost: !concept && placement.vizCount === 0,
       vizCount: concept ? 1 : placement.vizCount,
       dimmed: isNodeDimmed(placement.id),
-      matched: searching && matchedNodes.has(placement.id),
+      matched: searching && (matchedNodes.has(placement.id) || conceptLit.has(placement.id)),
       ghostHint:
         locale === "ru"
           ? "Раздел запланирован — визуализации появятся позже"
@@ -166,8 +184,8 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
           title: concept.title[locale],
           description: concept.description[locale],
           accent: placement.accent,
-          dimmed: false,
-          matched: false,
+          dimmed: isNodeDimmed(placement.id),
+          matched: searching && conceptLit.has(placement.id),
           subtopicId: placement.id,
         },
       });
@@ -232,7 +250,9 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
     sourceHandle: link.sourceAnchor,
     targetHandle: link.targetAnchor,
     className:
-      searching && !lit.has(link.source) && !lit.has(link.target) ? "is-dimmed" : undefined,
+      searching && isNodeDimmed(link.source) && isNodeDimmed(link.target)
+        ? "is-dimmed"
+        : undefined,
     style: {
       stroke: withAlpha(link.accent, 0.45),
       strokeWidth: 1.6,
@@ -240,7 +260,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
     },
   }));
 
-  return { nodes, edges, noMatches: searching && lit.size === 0, bounds: computeBoundsFromNodes(nodes) };
+  return { nodes, edges, noMatches: searching && lit.size === 0 && conceptLit.size === 0, bounds: computeBoundsFromNodes(nodes) };
 }
 
 /**
