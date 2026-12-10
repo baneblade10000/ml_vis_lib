@@ -76,25 +76,25 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     backToCatalog: "Back to catalog",
     vizComputationalGraphTitle: "Computational Graph",
     vizComputationalGraphDescription:
-      "Forward and reverse-mode autodiff on a graph of elementary ops.",
+      "Automatic differentiation: values by the forward pass, derivatives by the backward pass.",
     vizNeuralNetworkTitle: "Neural Network",
     vizNeuralNetworkDescription:
-      "MLP training: decision boundary, loss, activations.",
+      "Multilayer perceptron: backpropagation, the decision boundary and the loss function.",
     vizConvolutionalNetworkTitle: "Convolutional Network",
     vizConvolutionalNetworkDescription:
-      "CNN training on images and 1-D signals: kernels, feature maps, metrics.",
+      "Convolutional neural network: kernels, feature maps, training on images and signals.",
     vizSignalLabTitle: "Signals & Transforms",
     vizSignalLabDescription:
       "Convolution, cross-correlation, Fourier transform, convolution theorem.",
     vizTransformerTitle: "Transformer",
     vizTransformerDescription:
-      "Encoder-decoder seq2seq in Rust/WASM: self- and cross-attention heatmaps.",
+      "Encoder–decoder transformer: processing of a word sequence and the attention weights.",
     vizTransformerConstructorTitle: "Transformer — Constructor",
     vizTransformerConstructorDescription:
-      "Build a transformer graph block by block: data-flow matrices, training, embeddings, attention diagnostics.",
+      "Structure of a transformer: the blocks of the model, the attention matrices, training on text.",
     vizEnsemblePlaygroundTitle: "Tree Ensembles",
     vizEnsemblePlaygroundDescription:
-      "Random Forest and gradient boosting step by step: decision plane, individual trees, bias–variance, tabular data with missing values.",
+      "Random forest and gradient boosting: compositions of decision trees and the decision surface.",
     ensembleTabData: "Data",
     ensembleTabViz: "Visualization",
     ensembleTabTableEditor: "Table editor",
@@ -102,31 +102,31 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     ensembleTabTableBoost: "Table: boosting",
     vizWnnPlaygroundTitle: "Windowed nearest neighbour",
     vizWnnPlaygroundDescription:
-      "Classification with WNN: per-class networks, window masks P, projection planes and the distance vector.",
+      "A metric method: the network of each class is built from its points and window masks; no training.",
     wnnTabData: "Data",
     wnnTabViz: "Visualization",
     vizHierarchyPlaygroundTitle: "Hierarchical classification",
     vizHierarchyPlaygroundDescription:
-      "Classes with a tree structure are embedded onto the sphere S² with a hierarchical triplet loss and onto the plane with a hierarchical cross-entropy.",
+      "Classes with a hierarchy: nested partitions of the sphere and of the plane, a loss that reflects the kinship of classes.",
     hierarchyTabData: "Data",
     hierarchyTabSphere: "Sphere S²",
     hierarchyTabPlane: "Plane",
     vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
     vizLotteryPlaygroundDescription:
-      "Iterative magnitude pruning: train a dense network, cut low-magnitude weights and compare the rewound ticket W₀ against a random reinit W₀'.",
+      "The winning-ticket hypothesis: a sparse subnetwork that trains from the initial initialization as well as the full one.",
     lotteryTabData: "Data",
     lotteryTabViz: "Experiment",
     vizApproxPlaygroundTitle: "Constructive approximation",
     vizApproxPlaygroundDescription:
-      "A 1–N–1 network builds a curve out of shifted activation functions: step bars stacked into the sum, greedy neuron adding and training of the shifts.",
+      "A 1–N–1 network as a sum of shifted activation functions: approximation of a given curve.",
     approxTabData: "Data",
     approxTabViz: "Approximation",
     vizAutoencoderPlaygroundTitle: "Autoencoders & VAE",
     vizAutoencoderPlaygroundDescription:
-      "Autoencoder and variational autoencoder on planar distributions: codes and q(z|x) ellipses on the latent plane, the N(0, I) density, reconstructions and random points from N(0, I).",
+      "Autoencoder and variational autoencoder: the latent code, its distribution, the reconstruction of the data.",
     vizGradientPlaygroundTitle: "Gradient descent & optimizers",
     vizGradientPlaygroundDescription:
-      "Gradient descent, Adagrad, RMSProp, Adadelta and Adam on test surfaces: contour map, 3D surface and the loss curve.",
+      "Gradient descent, Adagrad, RMSProp, Adadelta and Adam: trajectories on test functions and the rate of convergence.",
     transformerConstructorTabTraining: "Training",
     transformerConstructorTabBuilder: "Builder",
     transformerConstructorTabData: "Data",
@@ -140,7 +140,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     siteUnderDevelopment: "Under development",
     theoryDlbookCh4Title: "NC",
     theoryDlbookCh4Description:
-      "Summary in Russian: overflow and underflow, conditioning, gradient-based optimization, constrained optimization, least squares. PDF.",
+      "A summary of chapter 4 of «Deep Learning»: numerical computation and gradient-based optimization.",
     theoryBlockLabel: "Theory",
     theoryDownloadPdf: "Download",
     theoryPages: "{n} pp.",
@@ -162,56 +162,56 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     backToCatalog: "Назад к каталогу",
     vizComputationalGraphTitle: "Вычислительный граф",
     vizComputationalGraphDescription:
-      "Прямой и обратный проход (reverse-mode autodiff) на графе операций.",
+      "Автоматическое дифференцирование: значения — прямым проходом, производные — обратным.",
     vizNeuralNetworkTitle: "Нейронная сеть",
     vizNeuralNetworkDescription:
-      "Обучение MLP: граница решений, loss, активации.",
+      "Многослойный персептрон: обратное распространение ошибки, граница решений, функция потерь.",
     vizConvolutionalNetworkTitle: "Свёрточная сеть",
     vizConvolutionalNetworkDescription:
-      "Обучение CNN на изображениях и 1-D сигналах: ядра, карты признаков, метрики.",
+      "Свёрточная нейронная сеть: ядра, карты признаков, обучение на изображениях и сигналах.",
     vizSignalLabTitle: "Сигналы и преобразования",
     vizSignalLabDescription:
       "Свёртка, кросс-корреляция, Фурье, теорема о свёртке.",
     vizTransformerTitle: "Трансформер",
     vizTransformerDescription:
-      "Encoder-decoder seq2seq на Rust/WASM: теплокарты self- и cross-attention.",
+      "Трансформер «кодировщик–декодер»: обработка последовательности слов и веса внимания.",
     vizTransformerConstructorTitle: "Transformer — конструктор",
     vizTransformerConstructorDescription:
-      "Сборка вычислительного графа трансформера по блокам: матрицы потока данных, обучение, эмбеддинги, диагностика внимания.",
+      "Устройство трансформера: блоки модели, матрицы внимания, обучение на текстовых данных.",
     vizEnsemblePlaygroundTitle: "Ансамбли деревьев",
     vizEnsemblePlaygroundDescription:
-      "Random Forest и градиентный бустинг пошагово: разделяющая плоскость, отдельные деревья, bias–variance, табличные данные с пропусками.",
+      "Случайный лес и градиентный бустинг: композиции решающих деревьев и разделяющая поверхность.",
     ensembleTabData: "Данные",
     ensembleTabViz: "Визуализация",
     ensembleTabTableEditor: "Создание табличных данных",
     ensembleTabTableForest: "Лес для табличных данных",
     ensembleTabTableBoost: "Бустинг для табличных данных",
     vizWnnPlaygroundTitle: "Windowed nearest neighbour",
-    vizWnnPlaygroundDescription: "Классификации с помощью WNN",
+    vizWnnPlaygroundDescription: "Метрический метод: сеть каждого класса строится из его точек и масок-окон, без обучения.",
     wnnTabData: "Данные",
     wnnTabViz: "Визуализация",
     vizHierarchyPlaygroundTitle: "Иерархическая классификация",
     vizHierarchyPlaygroundDescription:
-      "Классы с древовидной иерархией отображаются на сферу S² иерархическим триплет-лоссом и на плоскость — иерархической кросс-энтропией.",
+      "Классы с иерархией: вложенное разбиение сферы и плоскости, функция потерь учитывает родство классов.",
     hierarchyTabData: "Данные",
     hierarchyTabSphere: "Сфера S²",
     hierarchyTabPlane: "Плоскость",
     vizLotteryPlaygroundTitle: "Lottery Ticket Hypothesis",
     vizLotteryPlaygroundDescription:
-      "Итеративный прунинг по величине весов: плотная сеть, поиск разреженного «выигрышного билета» W₀ и сравнение со случайной реинициализацией W₀'.",
+      "Гипотеза «выигрышного билета»: разреженная подсеть, которая обучается с исходной инициализацией так же хорошо.",
     lotteryTabData: "Данные",
     lotteryTabViz: "Эксперимент",
     vizApproxPlaygroundTitle: "Конструктивная аппроксимация",
     vizApproxPlaygroundDescription:
-      "Сеть 1–N–1 собирает кривую из смещённых функций активации: столбики-ступени, сложенные в сумму, жадное добавление нейронов и обучение сдвигов.",
+      "Сеть 1–N–1 как сумма сдвинутых функций активации: приближение заданной кривой.",
     approxTabData: "Данные",
     approxTabViz: "Аппроксимация",
     vizAutoencoderPlaygroundTitle: "Автоэнкодеры и VAE",
     vizAutoencoderPlaygroundDescription:
-      "Автоэнкодер и вариационный автоэнкодер на распределениях плоскости: коды и эллипсы q(z|x) на скрытой плоскости, плотность N(0, I), восстановления и случайные точки N(0, I).",
+      "Автоэнкодер и вариационный автоэнкодер: скрытый код, его распределение, восстановление данных.",
     vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
     vizGradientPlaygroundDescription:
-      "Gradient descent, Adagrad, RMSProp, Adadelta и Adam на тестовых поверхностях: линии уровня, 3D-поверхность и график функции потерь.",
+      "Градиентный спуск, Adagrad, RMSProp, Adadelta и Adam: траектории на тестовых функциях и скорость сходимости.",
     transformerConstructorTabTraining: "Обучение",
     transformerConstructorTabBuilder: "Конструктор",
     transformerConstructorTabData: "Данные",
@@ -225,7 +225,7 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     siteUnderDevelopment: "Сайт в разработке",
     theoryDlbookCh4Title: "NC",
     theoryDlbookCh4Description:
-      "Конспект на русском: переполнение и потеря значимости, обусловленность, градиентная оптимизация, оптимизация с ограничениями, наименьшие квадраты. PDF.",
+      "Конспект главы 4 книги «Deep Learning»: численные вычисления и оптимизация на основе градиента.",
     theoryBlockLabel: "Теория",
     theoryDownloadPdf: "Скачать",
     theoryPages: "{n} с.",
