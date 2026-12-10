@@ -17,6 +17,7 @@ import { playgroundMessages, usePlaygroundT } from "../i18n";
 import { getTheoryById, theoryBlocks, type TheoryId } from "../theory";
 import { getVisualizationById, visualizations, type VisualizationId } from "../visualizations";
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
+import { conceptCards } from "./conceptCards";
 import {
   CARD_SIZE,
   CONTAINER_STACK,
@@ -124,12 +125,15 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   }
 
   for (const placement of layout.nodes) {
+    // CONCEPT BRANCH ONLY: a subtopic without a visualization gets a concept
+    // card (conceptCards.ts) so the board reads as filled — drop before merging.
+    const concept = placement.vizCount === 0 ? conceptCards[placement.id] : undefined;
     const data: TreeNodeData = {
       kind: "subtopic",
       label: labels.get(placement.id) ?? placement.id,
       accent: placement.accent,
-      ghost: placement.vizCount === 0,
-      vizCount: placement.vizCount,
+      ghost: !concept && placement.vizCount === 0,
+      vizCount: concept ? 1 : placement.vizCount,
       dimmed: isNodeDimmed(placement.id),
       matched: searching && matchedNodes.has(placement.id),
       ghostHint:
@@ -149,6 +153,25 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
       position: { x: placement.x, y: placement.y },
       data,
     });
+    if (concept) {
+      nodes.push({
+        id: `fake-viz:${placement.id}`,
+        type: "viz",
+        parentId: placement.containerId,
+        extent: "parent",
+        draggable: false,
+        width: CARD_SIZE.width,
+        position: { x: placement.x, y: placement.y + SUBTOPIC_SIZE.height },
+        data: {
+          title: concept.title[locale],
+          description: concept.description[locale],
+          accent: placement.accent,
+          dimmed: false,
+          matched: false,
+          subtopicId: placement.id,
+        },
+      });
+    }
   }
 
   for (const card of layout.cards) {
