@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Background,
@@ -7,6 +7,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useViewport,
   type Edge,
   type NodeChange,
   type Viewport,
@@ -54,6 +55,13 @@ const ALL_CARD_LINKS: readonly CardLink[] = CARD_LINKS.concat(
 const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 1.5;
 const FIT_MAX_ZOOM = 0.9;
+
+/**
+ * Thickness and dash length of a section edge, in screen pixels at any zoom:
+ * the stroke is drawn unscaled, and the dash is divided by the current zoom.
+ */
+const EDGE_WIDTH = 2;
+const EDGE_DASH = 7;
 
 interface BuiltGraph {
   nodes: CatalogFlowNode[];
@@ -253,7 +261,8 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   }
 
   // Progression edges between section containers, dashed and tinted with the
-  // source theme's accent. Dimmed when neither end is lit by the search.
+  // source theme's accent. Dimmed when neither end is lit by the search. The
+  // dash comes from --edge-dash, which the component keeps in screen pixels.
   const edges: Edge[] = layout.links.map((link) => ({
     id: `${link.source}->${link.target}`,
     source: link.source,
@@ -266,8 +275,9 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
         : undefined,
     style: {
       stroke: withAlpha(link.accent, 0.45),
-      strokeWidth: 1.6,
-      strokeDasharray: "7 7",
+      strokeWidth: EDGE_WIDTH,
+      strokeDasharray: "var(--edge-dash)",
+      vectorEffect: "non-scaling-stroke",
     },
   }));
 
@@ -422,6 +432,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   const t = usePlaygroundT(locale);
   const navigate = useNavigate();
   const rf = useReactFlow();
+  const { zoom } = useViewport();
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const { nodes: computedNodes, edges: computedEdges, noMatches, bounds: initialBounds } = useMemo(
@@ -587,7 +598,10 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   );
 
   return (
-    <div className="catalog-graph">
+    <div
+      className="catalog-graph"
+      style={{ "--edge-dash": `${EDGE_DASH / zoom} ${EDGE_DASH / zoom}` } as CSSProperties}
+    >
       <div ref={canvasRef} className="catalog-graph-canvas">
         <ReactFlow
           nodes={nodes}
