@@ -17,7 +17,7 @@ import { playgroundMessages, usePlaygroundT } from "../i18n";
 import { getTheoryById, theoryBlocks, type TheoryId } from "../theory";
 import { getVisualizationById, visualizations, type VisualizationId } from "../visualizations";
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
-import { conceptCards } from "./conceptCards";
+import { conceptCardKey, conceptCards, conceptCardLinks } from "./conceptCards";
 import {
   CARD_INDENT,
   CARD_SIZE,
@@ -30,7 +30,7 @@ import {
   withAlpha,
 } from "./layout";
 import { searchCatalog, theoryNodeKey } from "./search";
-import { CARD_LINKS, layoutCardLinks, type CardLinkBox } from "./cardLinks";
+import { CARD_LINKS, layoutCardLinks, type CardLink, type CardLinkBox } from "./cardLinks";
 import { CatalogCardLinks } from "./CatalogCardLinks";
 import {
   catalogNodeTypes,
@@ -42,6 +42,14 @@ import {
 } from "./CatalogFlowNodes";
 
 type CatalogFlowNode = CatalogTreeFlowNode | CatalogVizFlowNode | CatalogTheoryFlowNode;
+
+// CONCEPT BRANCH ONLY: a concept card is addressed by its subtopic id.
+const ALL_CARD_LINKS: readonly CardLink[] = CARD_LINKS.concat(
+  conceptCardLinks.map((link) => {
+    const resolve = (card: string) => (conceptCards[card] ? conceptCardKey(card) : card);
+    return { from: resolve(link.from), to: resolve(link.to) };
+  }),
+);
 
 const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 1.5;
@@ -176,7 +184,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
     });
     if (concept) {
       nodes.push({
-        id: `fake-viz:${placement.id}`,
+        id: conceptCardKey(placement.id),
         type: "viz",
         parentId: placement.containerId,
         extent: "parent",
@@ -462,7 +470,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
 
   // Links between cards follow the board: a fold, a drag or a search changes
   // the boxes they are drawn from.
-  const cardLinks = useMemo(() => layoutCardLinks(CARD_LINKS, cardBoxes(nodes)), [nodes]);
+  const cardLinks = useMemo(() => layoutCardLinks(ALL_CARD_LINKS, cardBoxes(nodes)), [nodes]);
 
   // Kept in a ref so the scheduled fit passes read the post-measurement
   // bounds instead of the estimates this render closed over.

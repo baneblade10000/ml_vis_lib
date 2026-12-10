@@ -1,3 +1,4 @@
+import type { CardLink } from "./cardLinks";
 import type { Bilingual } from "./tree";
 
 /**
@@ -8,6 +9,11 @@ import type { Bilingual } from "./tree";
 export interface ConceptCard {
   title: Bilingual;
   description: Bilingual;
+}
+
+/** Node id of the concept card of a subtopic. */
+export function conceptCardKey(subtopicId: string): string {
+  return `concept:${subtopicId}`;
 }
 
 /** Keyed by the subtopic id in the knowledge tree. */
@@ -202,3 +208,37 @@ export const conceptCards: Record<string, ConceptCard> = {
     },
   },
 };
+
+/**
+ * CONCEPT BRANCH ONLY. Links to and from the concept cards, in the sense of
+ * CARD_LINKS («B builds on A»). A concept card is addressed by its subtopic
+ * id, a real card by its node id.
+ */
+export const conceptCardLinks: readonly CardLink[] = [
+  { from: "classical-linear", to: "neural-network" },
+  { from: "classical-linear", to: "basics-metrics" },
+  { from: "classical-trees", to: "ensemble-playground" },
+  { from: "ensemble-playground", to: "classical-boosting" },
+  { from: "basics-metrics", to: "evaluation-cv" },
+  { from: "evaluation-cv", to: "evaluation-tuning" },
+  { from: "basics-metrics", to: "basics-overfit" },
+  { from: "neural-network", to: "nn-dense" },
+  { from: "nn-dense", to: "computational-graph" },
+  { from: "computational-graph", to: "lottery-playground" },
+  { from: "nn-dense", to: "convolutional-network" },
+  { from: "convolutional-network", to: "cv-architectures" },
+  { from: "cv-architectures", to: "cv-detection" },
+  { from: "nlp-embeddings", to: "nlp-rnn" },
+  { from: "nlp-rnn", to: "nlp-attention" },
+  { from: "nlp-attention", to: "transformer" },
+  { from: "transformer", to: "generative-llm" },
+  { from: "autoencoder-playground", to: "generative-diffusion" },
+  { from: "rl-mdp", to: "rl-q" },
+  { from: "probabilistic-approach", to: "probabilistic-bayes" },
+  { from: "basics-overfit", to: "theory-generalization" },
+  { from: "gradient-playground", to: "optimization-sgd" },
+  { from: "gradient-playground", to: "optimization-second-order" },
+  { from: "basics-linalg", to: "math-calculus" },
+  { from: "math-calculus", to: "gradient-playground" },
+  { from: "math-probability", to: "probabilistic-approach" },
+];
