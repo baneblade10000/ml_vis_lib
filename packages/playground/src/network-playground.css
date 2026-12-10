@@ -235,6 +235,37 @@
   stroke-width: 2.4;
 }
 
+/* Card-to-card links: a thin line with a small arrowhead, drawn in React
+   Flow's viewport portal — after the nodes in DOM order, so above the section
+   containers but under every card and subtopic row. Faint on purpose. */
+.catalog-card-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.catalog-card-link-line {
+  fill: none;
+  stroke: var(--link-accent);
+  stroke-opacity: 0.3;
+  stroke-width: 1;
+  /* The same hairline at any zoom. */
+  vector-effect: non-scaling-stroke;
+}
+
+.catalog-card-link-head {
+  fill: var(--link-accent);
+  fill-opacity: 0.5;
+}
+
+.catalog-card-link.is-dimmed {
+  opacity: 0.12;
+}
+
 /* Section containers: a big theme block; subtopics are React Flow children
    positioned inside by catalog/layout.ts (18px side padding, 46px header). */
 .catalog-section-node {

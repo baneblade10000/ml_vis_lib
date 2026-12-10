@@ -29,6 +29,8 @@ import {
   withAlpha,
 } from "./layout";
 import { searchCatalog, theoryNodeKey } from "./search";
+import { CARD_LINKS, layoutCardLinks, type CardLinkBox } from "./cardLinks";
+import { CatalogCardLinks } from "./CatalogCardLinks";
 import {
   catalogNodeTypes,
   type CatalogTheoryFlowNode,
@@ -264,9 +266,29 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
 }
 
 /**
+ * Box of a node on the board: a child is offset by its container. Uses React
+ * Flow's measurements when available, declared sizes as the fallback — so it
+ * works before the first measurement pass too.
+ */
+function worldBox(
+  node: CatalogFlowNode,
+  originById: Map<string, { x: number; y: number }>,
+): CardLinkBox {
+  const origin = node.parentId ? originById.get(node.parentId) : undefined;
+  return {
+    id: node.id,
+    x: (origin?.x ?? 0) + node.position.x,
+    y: (origin?.y ?? 0) + node.position.y,
+    width: node.measured?.width ?? node.width ?? 268,
+    height: node.measured?.height ?? node.height ?? 88,
+    accent: node.data.accent,
+    dimmed: node.data.dimmed,
+  };
+}
+
+/**
  * World-space footprint of the current nodes: children offset by their
- * container. Uses React Flow's measurements when available, declared sizes
- * as the fallback — so it works before the first measurement pass too.
+ * container.
  */
 function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bounds"] {
   const originById = new Map(flowNodes.map((node) => [node.id, node.position]));
@@ -277,17 +299,25 @@ function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bound
   for (const node of flowNodes) {
     // Children hidden by a fold are not on the board.
     if (node.hidden) continue;
-    const origin = node.parentId ? originById.get(node.parentId) : undefined;
-    const x = (origin?.x ?? 0) + node.position.x;
-    const y = (origin?.y ?? 0) + node.position.y;
-    const width = node.measured?.width ?? node.width ?? 268;
-    const height = node.measured?.height ?? node.height ?? 88;
+    const { x, y, width, height } = worldBox(node, originById);
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
     maxX = Math.max(maxX, x + width);
     maxY = Math.max(maxY, y + height);
   }
   return { minX, minY, maxX, maxY };
+}
+
+/** The cards on the board, in flow coordinates. */
+function cardBoxes(flowNodes: CatalogFlowNode[]): CardLinkBox[] {
+  const originById = new Map(flowNodes.map((node) => [node.id, node.position]));
+  const boxes: CardLinkBox[] = [];
+  for (const node of flowNodes) {
+    // Cards hidden by a fold are not on the board.
+    if (node.hidden || (node.type !== "viz" && node.type !== "theory")) continue;
+    boxes.push(worldBox(node, originById));
+  }
+  return boxes;
 }
 
 /**
@@ -429,6 +459,10 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(displayNodes);
 
+  // Links between cards follow the board: a fold, a drag or a search changes
+  // the boxes they are drawn from.
+  const cardLinks = useMemo(() => layoutCardLinks(CARD_LINKS, cardBoxes(nodes)), [nodes]);
+
   // Kept in a ref so the scheduled fit passes read the post-measurement
   // bounds instead of the estimates this render closed over.
   const boundsRef = useRef(initialBounds);
@@ -562,6 +596,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
         >
           <Background gap={24} size={1} color="var(--nn-border)" />
           <Controls showInteractive={false} position="bottom-right" />
+          <CatalogCardLinks links={cardLinks} />
         </ReactFlow>
         {noMatches && <p className="catalog-graph-empty">{t("catalogSearchEmpty")}</p>}
       </div>
