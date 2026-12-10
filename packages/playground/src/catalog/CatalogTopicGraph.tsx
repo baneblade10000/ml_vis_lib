@@ -60,7 +60,7 @@ const FIT_MAX_ZOOM = 0.9;
  * Thickness and dash length of a section edge, in screen pixels at any zoom:
  * the stroke is drawn unscaled, and the dash is divided by the current zoom.
  */
-const EDGE_WIDTH = 2;
+const EDGE_WIDTH = 3;
 const EDGE_DASH = 7;
 
 interface BuiltGraph {
