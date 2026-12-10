@@ -342,7 +342,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 300px;
+  width: 392px;
   padding: 10px 14px;
   background: var(--nn-surface);
   border: 1.5px solid var(--topic-accent);
@@ -386,7 +386,7 @@
 }
 
 .catalog-viz-node {
-  width: 268px;
+  width: 360px;
   min-height: 88px;
   padding: 11px 14px 11px 16px;
   background: var(--nn-surface);

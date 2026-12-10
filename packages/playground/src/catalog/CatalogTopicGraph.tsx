@@ -288,8 +288,8 @@ function worldBox(
     id: node.id,
     x: (origin?.x ?? 0) + node.position.x,
     y: (origin?.y ?? 0) + node.position.y,
-    width: node.measured?.width ?? node.width ?? 268,
-    height: node.measured?.height ?? node.height ?? 88,
+    width: node.measured?.width ?? node.width ?? CARD_SIZE.width,
+    height: node.measured?.height ?? node.height ?? CARD_SIZE.height,
     accent: node.data.accent,
     dimmed: node.data.dimmed,
   };
