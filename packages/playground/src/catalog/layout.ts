@@ -93,15 +93,17 @@ const CONTAINER_GAP = 80;
  * generative to its upper right, dl-intro centre-left with supervised far
  * left, optimization far right with math under it, rl lower-centre,
  * evaluation lower-left and theory at the bottom — mirroring the dependency
- * flow (top → bottom) with wide whitespace between the clusters.
+ * flow (top → bottom) with wide whitespace between the clusters. The spots
+ * are the base positions: a container that outgrows its room is pushed
+ * down by resolveOverlaps once its height is measured.
  */
 const SECTION_SPOTS: Record<string, { x: number; y: number }> = {
   "dl-architectures": { x: 1080, y: 0 },
   generative: { x: 1660, y: 300 },
   "dl-intro": { x: 600, y: 420 },
   supervised: { x: 40, y: 560 },
-  optimization: { x: 1960, y: 800 },
-  math: { x: 1960, y: 1380 },
+  optimization: { x: 2080, y: 800 },
+  math: { x: 2080, y: 1380 },
   rl: { x: 1160, y: 1160 },
   evaluation: { x: 480, y: 1420 },
   theory: { x: 860, y: 1750 },
@@ -134,6 +136,42 @@ export function restackColumns<T extends { x: number; y: number; height: number 
       if (container.y !== y) next[index] = { ...container, y };
       y += container.height + CONTAINER_GAP;
     }
+  }
+  return next;
+}
+
+/**
+ * Push containers down until none sits on top of another. They keep their x
+ * and their top-to-bottom order; the lower one of an overlapping pair moves
+ * below the upper one with a gap. Runs on the measured heights, after the
+ * column restack — a no-op while the spots still leave each container room.
+ */
+export function resolveOverlaps<T extends { x: number; y: number; width: number; height: number }>(
+  containers: T[],
+): T[] {
+  const next = [...containers];
+  const order = containers
+    .map((_, index) => index)
+    .sort((a, b) => containers[a].y - containers[b].y || containers[a].x - containers[b].x);
+  const placed: number[] = [];
+  for (const index of order) {
+    const { x, width, height } = next[index];
+    let y = next[index].y;
+    // Pushing past one container can reach another one further down.
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const other of placed) {
+        const settled = next[other];
+        const sharesColumn = x < settled.x + settled.width && settled.x < x + width;
+        const touches = y < settled.y + settled.height + CONTAINER_GAP && settled.y < y + height;
+        if (sharesColumn && touches) {
+          y = settled.y + settled.height + CONTAINER_GAP;
+          moved = true;
+        }
+      }
+    }
+    if (y !== next[index].y) next[index] = { ...next[index], y };
+    placed.push(index);
   }
   return next;
 }

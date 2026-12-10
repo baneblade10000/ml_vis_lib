@@ -23,6 +23,7 @@ import {
   HEADER_HEIGHT,
   SUBTOPIC_SIZE,
   computeKnowledgeTreeLayout,
+  resolveOverlaps,
   restackColumns,
   withAlpha,
 } from "./layout";
@@ -123,15 +124,12 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   }
 
   for (const placement of layout.nodes) {
-    // CONCEPT BRANCH ONLY: ghost subtopics get a fake card so the board reads
-    // as filled — revert before merging.
-    const fakeViz = placement.vizCount === 0;
     const data: TreeNodeData = {
       kind: "subtopic",
       label: labels.get(placement.id) ?? placement.id,
       accent: placement.accent,
-      ghost: false,
-      vizCount: fakeViz ? 1 : placement.vizCount,
+      ghost: placement.vizCount === 0,
+      vizCount: placement.vizCount,
       dimmed: isNodeDimmed(placement.id),
       matched: searching && matchedNodes.has(placement.id),
       ghostHint:
@@ -151,28 +149,6 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
       position: { x: placement.x, y: placement.y },
       data,
     });
-    if (fakeViz) {
-      nodes.push({
-        id: `fake-viz:${placement.id}`,
-        type: "viz",
-        parentId: placement.containerId,
-        extent: "parent",
-        draggable: false,
-        width: CARD_SIZE.width,
-        position: { x: placement.x, y: placement.y + SUBTOPIC_SIZE.height },
-        data: {
-          title: labels.get(placement.id) ?? placement.id,
-          description:
-            locale === "ru"
-              ? "Визуализация в разработке — концепт-наполнение."
-              : "Visualization in development — concept placeholder.",
-          accent: placement.accent,
-          dimmed: false,
-          matched: false,
-          subtopicId: placement.id,
-        },
-      });
-    }
   }
 
   for (const card of layout.cards) {
@@ -256,6 +232,8 @@ function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bound
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const node of flowNodes) {
+    // Children hidden by a fold are not on the board.
+    if (node.hidden) continue;
     const origin = node.parentId ? originById.get(node.parentId) : undefined;
     const x = (origin?.x ?? 0) + node.position.x;
     const y = (origin?.y ?? 0) + node.position.y;
@@ -329,25 +307,28 @@ function stackChildren(
       changed = true;
     }
   }
-  if (!changed) return null;
 
-  // A container that grew would overlap its next neighbour in the column:
-  // push the containers below it down.
-  const containers = restackColumns(
-    next.map((node, index) => ({ node, index })).filter(({ node }) => node.type === "section").map(({ node, index }) => ({
-      index,
-      x: node.position.x,
-      y: node.position.y,
-      height: node.height ?? 0,
-    })),
+  // A container that grew would overlap its neighbours: re-flow the columns
+  // with the measured heights, then push apart what still overlaps.
+  const containers = resolveOverlaps(
+    restackColumns(
+      next.map((node, index) => ({ node, index })).filter(({ node }) => node.type === "section").map(({ node, index }) => ({
+        index,
+        x: node.position.x,
+        y: node.position.y,
+        width: node.width ?? 0,
+        height: node.height ?? 0,
+      })),
+    ),
   );
   for (const container of containers) {
     const node = next[container.index];
     if (node.position.y !== container.y) {
       next[container.index] = { ...node, position: { ...node.position, y: container.y } };
+      changed = true;
     }
   }
-  return next;
+  return changed ? next : null;
 }
 
 interface CatalogTopicGraphProps {
