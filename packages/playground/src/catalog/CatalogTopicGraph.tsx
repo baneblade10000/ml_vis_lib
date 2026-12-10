@@ -122,12 +122,15 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
   }
 
   for (const placement of layout.nodes) {
+    // CONCEPT BRANCH ONLY: ghost subtopics get a fake card so the board reads
+    // as filled — revert before merging.
+    const fakeViz = placement.vizCount === 0;
     const data: TreeNodeData = {
       kind: "subtopic",
       label: labels.get(placement.id) ?? placement.id,
       accent: placement.accent,
-      ghost: placement.vizCount === 0,
-      vizCount: placement.vizCount,
+      ghost: false,
+      vizCount: fakeViz ? 1 : placement.vizCount,
       dimmed: isNodeDimmed(placement.id),
       matched: searching && matchedNodes.has(placement.id),
       ghostHint:
@@ -147,6 +150,27 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
       position: { x: placement.x, y: placement.y },
       data,
     });
+    if (fakeViz) {
+      nodes.push({
+        id: `fake-viz:${placement.id}`,
+        type: "viz",
+        parentId: placement.containerId,
+        extent: "parent",
+        draggable: false,
+        width: CARD_SIZE.width,
+        position: { x: placement.x, y: placement.y + SUBTOPIC_SIZE.height },
+        data: {
+          title: labels.get(placement.id) ?? placement.id,
+          description:
+            locale === "ru"
+              ? "Визуализация в разработке — концепт-наполнение."
+              : "Visualization in development — concept placeholder.",
+          accent: placement.accent,
+          dimmed: false,
+          matched: false,
+        },
+      });
+    }
   }
 
   for (const card of layout.cards) {
