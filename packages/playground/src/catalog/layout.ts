@@ -74,7 +74,7 @@ export interface CatalogTreeLayout {
 
 /* Container geometry (keep in sync with network-playground.css). */
 const CONTAINER_PAD = 18;
-const HEADER_HEIGHT = 46;
+export const HEADER_HEIGHT = 46;
 const HEADER_GAP = 12;
 /** Columns by depth: section containers → subtopics → visualization cards. */
 const SUBTOPIC_WIDTH = 300;

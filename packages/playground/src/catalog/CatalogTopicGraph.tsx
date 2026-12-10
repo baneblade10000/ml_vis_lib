@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Background,
@@ -20,6 +20,7 @@ import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
 import {
   CARD_SIZE,
   CONTAINER_STACK,
+  HEADER_HEIGHT,
   SUBTOPIC_SIZE,
   computeKnowledgeTreeLayout,
   restackColumns,
@@ -270,10 +271,14 @@ function computeBoundsFromNodes(flowNodes: CatalogFlowNode[]): BuiltGraph["bound
  * DOM: cards wrap their descriptions, so the declared 88px is an estimate
  * until the first measurement (and again when fonts settle). The canonical
  * order is the current top-to-bottom order; containers are then re-flowed
- * down their columns. Returns null when nothing moved, so the
- * dimension-change handler settles instead of looping.
+ * down their columns. Collapsed containers are skipped — they stay folded.
+ * Returns null when nothing moved, so the dimension-change handler settles
+ * instead of looping.
  */
-function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
+function stackChildren(
+  flowNodes: CatalogFlowNode[],
+  collapsedSections: ReadonlySet<string>,
+): CatalogFlowNode[] | null {
   const childHeight = (node: CatalogFlowNode) =>
     node.measured?.height ?? (node.type === "viz" ? CARD_SIZE.height : SUBTOPIC_SIZE.height);
 
@@ -292,6 +297,8 @@ function stackChildren(flowNodes: CatalogFlowNode[]): CatalogFlowNode[] | null {
     const containerIndex = indexById.get(parentId);
     const container = containerIndex === undefined ? undefined : flowNodes[containerIndex];
     if (!container) continue;
+    // A folded container keeps its collapsed height; its children are hidden.
+    if (collapsedSections.has(parentId)) continue;
     const sorted = [...children].sort(
       (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
     );
@@ -353,7 +360,30 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
     [locale, query],
   );
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(computedNodes);
+  // Sections folded down to their header band. Clicking a section toggles it.
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const collapsedRef = useRef(collapsedIds);
+  collapsedRef.current = collapsedIds;
+
+  // The container shrinks to its header band (+ border), its children hide.
+  const displayNodes = useMemo<CatalogFlowNode[]>(() => {
+    if (collapsedIds.size === 0) return computedNodes;
+    return computedNodes.map((node) => {
+      if (node.type === "section" && collapsedIds.has(node.id)) {
+        return {
+          ...node,
+          height: HEADER_HEIGHT + 2,
+          data: { ...node.data, collapsed: true },
+        };
+      }
+      if (node.parentId && collapsedIds.has(node.parentId)) {
+        return { ...node, hidden: true };
+      }
+      return node;
+    });
+  }, [computedNodes, collapsedIds]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(displayNodes);
 
   // Kept in a ref so the scheduled fit passes read the post-measurement
   // bounds instead of the estimates this render closed over.
@@ -379,7 +409,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       onNodesChange(changes);
       if (changes.some((change) => change.type === "dimensions")) {
         setNodes((prev) => {
-          const stacked = stackChildren(prev);
+          const stacked = stackChildren(prev, collapsedRef.current);
           if (stacked) boundsRef.current = computeBoundsFromNodes(stacked);
           return stacked ?? prev;
         });
@@ -420,20 +450,31 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   }, []);
 
   // Recomputed layouts keep dragged positions and measurements; labels
-  // refresh on locale change.
+  // refresh on locale change, collapse state reapplies.
   useEffect(() => {
     setNodes((prev) => {
       const prevById = new Map(prev.map((node) => [node.id, node]));
-      return computedNodes.map((node) => ({
+      return displayNodes.map((node) => ({
         ...node,
         position: prevById.get(node.id)?.position ?? node.position,
         measured: prevById.get(node.id)?.measured ?? node.measured,
       }));
     });
-  }, [computedNodes, setNodes]);
+  }, [displayNodes, setNodes]);
 
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: CatalogFlowNode) => {
+      if (node.type === "section") {
+        // Fold/unfold the container: children hide, the box shrinks to the
+        // header band. Drag still works — a click only fires without one.
+        setCollapsedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(node.id)) next.delete(node.id);
+          else next.add(node.id);
+          return next;
+        });
+        return;
+      }
       if (node.type === "viz") {
         const entry = getVisualizationById(node.id as VisualizationId);
         if (entry) navigate(entry.path);

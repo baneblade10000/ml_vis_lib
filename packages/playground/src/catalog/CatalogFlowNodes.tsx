@@ -13,6 +13,8 @@ export interface TreeNodeData extends Record<string, unknown> {
   matched: boolean;
   /** Tooltip text for planned (empty) branches. */
   ghostHint?: string;
+  /** Sections only: the container is folded down to its header band. */
+  collapsed?: boolean;
 }
 
 export interface VizCardData extends Record<string, unknown> {
@@ -76,6 +78,9 @@ export function SectionFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
         {data.vizCount > 0 && (
           <span className="catalog-section-node-count">{data.vizCount}</span>
         )}
+        <span className={`catalog-section-chevron${data.collapsed ? " is-collapsed" : ""}`}>
+          ▾
+        </span>
       </div>
     </div>
   );

@@ -294,6 +294,18 @@
   color: var(--topic-accent);
 }
 
+.catalog-section-chevron {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--topic-accent);
+  transition: transform 180ms ease;
+}
+
+.catalog-section-chevron.is-collapsed {
+  transform: rotate(-90deg);
+}
+
 /* Subtopics (level 2): solid when they already have visualizations, dashed when planned. */
 .catalog-subtopic-node {
   display: flex;
