@@ -25,6 +25,8 @@ export interface VizCardData extends Record<string, unknown> {
   accent: string;
   dimmed: boolean;
   matched: boolean;
+  /** The subtopic row this card hangs under — the fold toggle hides it. */
+  subtopicId?: string;
 }
 
 export type CatalogTreeFlowNode = Node<TreeNodeData, "section" | "subtopic">;
@@ -100,6 +102,11 @@ export function SubtopicFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
     >
       <span className="catalog-subtopic-node-label">{data.label}</span>
       {data.vizCount > 0 && <span className="catalog-subtopic-node-count">{data.vizCount}</span>}
+      {data.vizCount > 0 && (
+        <span className={`catalog-section-chevron${data.collapsed ? " is-collapsed" : ""}`}>
+          ▾
+        </span>
+      )}
     </div>
   );
 }

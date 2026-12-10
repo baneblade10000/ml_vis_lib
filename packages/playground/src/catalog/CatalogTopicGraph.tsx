@@ -169,6 +169,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
           accent: placement.accent,
           dimmed: false,
           matched: false,
+          subtopicId: placement.id,
         },
       });
     }
@@ -184,6 +185,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
         accent: card.accent,
         dimmed: isCardDimmed(card.nodeId),
         matched: searching && (matchedViz.has(viz.id) || matchedNodes.has(card.nodeId)),
+        subtopicId: card.nodeId,
       };
       nodes.push({
         id: card.id,
@@ -208,6 +210,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
       accent: card.accent,
       dimmed: isCardDimmed(card.nodeId),
       matched: searching && (matchedTheory.has(key) || matchedNodes.has(card.nodeId)),
+      subtopicId: card.nodeId,
     };
     nodes.push({
       id: key,
@@ -299,7 +302,10 @@ function stackChildren(
     if (!container) continue;
     // A folded container keeps its collapsed height; its children are hidden.
     if (collapsedSections.has(parentId)) continue;
-    const sorted = [...children].sort(
+    // Hidden cards (folded subtopics) leave the rhythm; when the subtopic
+    // unfolds again the measurement pass re-stacks them.
+    const visible = children.filter((child) => !child.hidden);
+    const sorted = [...visible].sort(
       (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
     );
     let cursor = CONTAINER_STACK.contentTop;
@@ -360,14 +366,19 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
     [locale, query],
   );
 
-  // Sections folded down to their header band. Clicking a section toggles it.
+  // Sections folded down to their header band, subtopics folded to a bare
+  // row without their cards. Clicking a section or subtopic toggles it.
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedSubtopicIds, setCollapsedSubtopicIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const collapsedRef = useRef(collapsedIds);
   collapsedRef.current = collapsedIds;
 
-  // The container shrinks to its header band (+ border), its children hide.
+  // A folded section shrinks to its header band (+ border), a folded
+  // subtopic hides the cards hanging under it.
   const displayNodes = useMemo<CatalogFlowNode[]>(() => {
-    if (collapsedIds.size === 0) return computedNodes;
+    if (collapsedIds.size === 0 && collapsedSubtopicIds.size === 0) return computedNodes;
     return computedNodes.map((node) => {
       if (node.type === "section" && collapsedIds.has(node.id)) {
         return {
@@ -376,12 +387,21 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
           data: { ...node.data, collapsed: true },
         };
       }
+      if (node.type === "subtopic" && collapsedSubtopicIds.has(node.id)) {
+        return { ...node, data: { ...node.data, collapsed: true } };
+      }
+      if (node.type !== "section" && node.type !== "subtopic" && node.parentId) {
+        const subtopicId = (node.data as VizCardData).subtopicId;
+        if (subtopicId && collapsedSubtopicIds.has(subtopicId)) {
+          return { ...node, hidden: true };
+        }
+      }
       if (node.parentId && collapsedIds.has(node.parentId)) {
         return { ...node, hidden: true };
       }
       return node;
     });
-  }, [computedNodes, collapsedIds]);
+  }, [computedNodes, collapsedIds, collapsedSubtopicIds]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(displayNodes);
 
@@ -450,15 +470,18 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   }, []);
 
   // Recomputed layouts keep dragged positions and measurements; labels
-  // refresh on locale change, collapse state reapplies.
+  // refresh on locale change, collapse state reapplies. Stacking runs here
+  // too: folding a subtopic hides cards without a dimension change, so the
+  // container must compact right away.
   useEffect(() => {
     setNodes((prev) => {
       const prevById = new Map(prev.map((node) => [node.id, node]));
-      return displayNodes.map((node) => ({
+      const merged = displayNodes.map((node) => ({
         ...node,
         position: prevById.get(node.id)?.position ?? node.position,
         measured: prevById.get(node.id)?.measured ?? node.measured,
       }));
+      return stackChildren(merged, collapsedRef.current) ?? merged;
     });
   }, [displayNodes, setNodes]);
 
@@ -468,6 +491,16 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
         // Fold/unfold the container: children hide, the box shrinks to the
         // header band. Drag still works — a click only fires without one.
         setCollapsedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(node.id)) next.delete(node.id);
+          else next.add(node.id);
+          return next;
+        });
+        return;
+      }
+      if (node.type === "subtopic") {
+        // Fold/unfold the cards hanging under this row.
+        setCollapsedSubtopicIds((prev) => {
           const next = new Set(prev);
           if (next.has(node.id)) next.delete(node.id);
           else next.add(node.id);
