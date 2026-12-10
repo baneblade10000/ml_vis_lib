@@ -19,6 +19,7 @@ import { getVisualizationById, visualizations, type VisualizationId } from "../v
 import { catalogKnowledgeTree, type CatalogTreeNode } from "./tree";
 import { conceptCards } from "./conceptCards";
 import {
+  CARD_INDENT,
   CARD_SIZE,
   CONTAINER_STACK,
   HEADER_HEIGHT,
@@ -181,7 +182,7 @@ function buildGraph(locale: "en" | "ru", query: string): BuiltGraph {
         extent: "parent",
         draggable: false,
         width: CARD_SIZE.width,
-        position: { x: placement.x, y: placement.y + SUBTOPIC_SIZE.height },
+        position: { x: placement.x + CARD_INDENT, y: placement.y + SUBTOPIC_SIZE.height },
         data: {
           title: concept.title[locale],
           description: concept.description[locale],

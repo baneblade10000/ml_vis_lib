@@ -83,7 +83,7 @@ const SUBTOPIC_GAP = 12;
 const CARD_WIDTH = 268;
 const CARD_HEIGHT = 88;
 const CARD_GAP = 8;
-const CARD_INDENT = 16;
+export const CARD_INDENT = 16;
 /** Gap between section containers, both axes. */
 const CONTAINER_GAP = 80;
 
