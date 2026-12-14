@@ -46,7 +46,7 @@ export interface CardLinkGeometry {
 }
 
 /** How far a link steps into the margin beside the cards of one column. */
-const LANE_OFFSET = 27;
+const LANE_OFFSET = 40;
 const LANE_RADIUS = 14;
 /**
  * Control offset of a link between two columns. It grows with the vertical

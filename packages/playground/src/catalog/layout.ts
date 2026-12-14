@@ -73,14 +73,14 @@ export interface CatalogTreeLayout {
 }
 
 /* Container geometry (keep in sync with network-playground.css). */
-const CONTAINER_PAD = 21;
+const CONTAINER_PAD = 44;
 export const HEADER_HEIGHT = 54;
 const HEADER_GAP = 14;
 /**
  * Columns by depth: section containers → subtopics → visualization cards.
  * A subtopic row stands CARD_INDENT out on both sides of its cards.
  */
-const CARD_WIDTH = 414;
+const CARD_WIDTH = 460;
 const CARD_HEIGHT = 101;
 const CARD_GAP = 9;
 export const CARD_INDENT = 26;
@@ -101,15 +101,15 @@ const CONTAINER_GAP = 92;
  * down by resolveOverlaps once its height is measured.
  */
 const SECTION_SPOTS: Record<string, { x: number; y: number }> = {
-  "dl-architectures": { x: 1486, y: 0 },
-  generative: { x: 2258, y: 338 },
-  "dl-intro": { x: 828, y: 474 },
-  supervised: { x: 46, y: 632 },
-  optimization: { x: 2848, y: 904 },
-  math: { x: 2848, y: 1745 },
-  rl: { x: 1578, y: 1610 },
-  evaluation: { x: 656, y: 1604 },
-  theory: { x: 1198, y: 2170 },
+  "dl-architectures": { x: 1754, y: 0 },
+  generative: { x: 2664, y: 338 },
+  "dl-intro": { x: 978, y: 474 },
+  supervised: { x: 54, y: 632 },
+  optimization: { x: 3360, y: 904 },
+  math: { x: 3360, y: 1745 },
+  rl: { x: 1862, y: 1610 },
+  evaluation: { x: 774, y: 1604 },
+  theory: { x: 1414, y: 2170 },
 };
 
 export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };
