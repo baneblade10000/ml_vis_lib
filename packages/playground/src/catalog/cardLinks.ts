@@ -56,9 +56,9 @@ const LANE_RADIUS = 14;
 const REACH_MIN = 32;
 const REACH_MAX = 160;
 const REACH_SPREAD = 6;
-const HEAD_LENGTH = 9;
-const HEAD_HALF_WIDTH = 3.5;
-const HEAD_NOTCH = 3;
+const HEAD_LENGTH = 24;
+const HEAD_HALF_WIDTH = 12;
+const HEAD_NOTCH = 8;
 
 type Side = "left" | "right";
 

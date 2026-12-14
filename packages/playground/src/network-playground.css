@@ -252,7 +252,7 @@
   fill: none;
   stroke: var(--link-accent);
   stroke-opacity: 0.3;
-  stroke-width: 1;
+  stroke-width: 10;
   /* The same hairline at any zoom. */
   vector-effect: non-scaling-stroke;
 }
