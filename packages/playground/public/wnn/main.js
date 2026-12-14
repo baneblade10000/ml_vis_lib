@@ -1,7 +1,7 @@
 // ============================================================
 // WNN Playground — Windowed nearest neighbour
 // Классификация точки сетями из wnn_nn.py: одна сеть на класс, маски-окна
-// P_i, плоскости проекций и вектор расстояний до классов.
+// P_i, плоскости проекций и нормы выходов сетей по классам.
 // ============================================================
 import { WNN, wnnClassify } from './wnn.js';
 import { createCamera, dataBounds, drawScene, gridStep, gridTicks, AXIS_LABELS } from './scene3d.js';
@@ -304,7 +304,7 @@ function classify() {
     state.result = null;
     return;
   }
-  // Тензор [маска][класс], RMS по окнам и вектор расстояний до классов.
+  // Тензор [маска][класс] и норма выходов по окнам для каждого класса.
   state.result = wnnClassify(state.networks, activeMasks(), state.point);
 }
 
@@ -605,10 +605,10 @@ function renderDistances() {
   masks.forEach((m, mi) => {
     html += `<div class="out-block"><div class="out-head">Окно <code>(${m.p.join(', ')})</code></div>${rows(c => r.tensor[mi][c].toFixed(3))}</div>`;
   });
-  const min = Math.min(...r.scores.slice(0, state.nClasses));
+  const max = Math.max(...r.scores.slice(0, state.nClasses));
   html += `<div class="out-block"><div class="out-head">Норма ‖T‖ = √(Σ Tᵢ²)</div>` +
-    rows(c => r.scores[c].toFixed(3) === min.toFixed(3) ? `<u>${r.scores[c].toFixed(3)}</u>` : r.scores[c].toFixed(3)) +
-    '</div><p class="hint" style="margin:8px 0 0">Класс — по минимуму нормы (подчёркнуто).</p>';
+    rows(c => r.scores[c].toFixed(3) === max.toFixed(3) ? `<u>${r.scores[c].toFixed(3)}</u>` : r.scores[c].toFixed(3)) +
+    '</div><p class="hint" style="margin:8px 0 0">Класс — по максимуму нормы (подчёркнуто).</p>';
   tensorBox.innerHTML = html;
 
   const pred = document.createElement('span');
