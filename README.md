@@ -9,8 +9,7 @@ Interactive demos for exploring machine learning concepts. Canvas 2D renderer wi
 - **@ml-vis/core** — framework-agnostic Canvas renderer
 - **@ml-vis/react** — thin React wrappers + Storybook
 - **@ml-vis/playground** — demo app
-- **Docker** + **nginx** + **cloudflared** for deployment
-- Static playground publish via **`gh-pages` + raw.githack** (GitHub Pages queue is unreliable for this repo)
+- Static files only: published to **`gh-pages`** (GitHub Pages queue is unreliable for this repo) or served by **Caddy** from a server
 
 ## Quick start (local)
 
@@ -23,25 +22,16 @@ pnpm dev
 - Playground: http://localhost:5173
 - Storybook: `pnpm storybook` → http://localhost:6006
 
-## Docker (production)
+## Deployment
 
-```bash
-# Build and run playground (local access on :8080)
-cp .env.example .env
-docker compose up -d --build web
+The playground is a static site: `pnpm build` writes it to
+`packages/playground/dist`. There is nothing to keep running except a web server
+that reads that folder.
 
-# With Cloudflare Tunnel
-# 1. Create tunnel in Cloudflare Zero Trust
-# 2. Set public hostname → http://web:80
-# 3. Copy token to .env as TUNNEL_TOKEN
-docker compose --profile tunnel up -d --build
-```
+### Push to `master` (public copy)
 
-Health check: `curl http://localhost:8080/health`
-
-## Public demo
-
-Push to `master` publishes `packages/playground/dist` to the `gh-pages` branch.
+`.github/workflows/pages.yml` builds `dist` (`BASE_PATH=./`) and force-publishes
+it to the `gh-pages` branch as a `deploy: <sha>` commit.
 
 raw.githack caches the **branch** URL aggressively, so after a deploy open the
 **commit-pinned** URL (tip of `gh-pages`, from the Actions “deploy: &lt;sha&gt;” commit):
@@ -52,9 +42,42 @@ https://raw.githack.com/baneblade10000/ml_vis_lib/8e9d9fc/index.html
 
 Workflow: https://github.com/baneblade10000/ml_vis_lib/actions/workflows/pages.yml
 
+### Own server (Caddy)
+
+Any static host works; the reference setup is Caddy running as a user service,
+no root required. Configs are in `deploy/`: `Caddyfile` (port 8080, `/health`,
+`/assets/*`, SPA fallback to `index.html`) and `ml-vis.service`.
+
+One-time setup on the server (needs `git`, Node.js ≥ 20 and pnpm 9):
+
 ```bash
-BASE_PATH=./ pnpm build
-pnpm --filter @ml-vis/playground preview
+git clone <repo-url> ~/ml_vis_lib
+mkdir -p ~/.config/ml-vis ~/.config/systemd/user
+cp ~/ml_vis_lib/deploy/Caddyfile ~/.config/ml-vis/
+cp ~/ml_vis_lib/deploy/ml-vis.service ~/.config/systemd/user/
+# keep the service running after logout
+sudo loginctl enable-linger $USER
+systemctl --user daemon-reload
+systemctl --user enable --now ml-vis
+curl http://localhost:8080/health     # ok
+```
+
+Update after new commits — Caddy reads the files from disk on every request,
+so a new build is live without a restart:
+
+```bash
+cd ~/ml_vis_lib
+git pull
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+The site is served from the domain root (`base: /`). On a sub-path, build with
+`BASE_PATH=./` as the workflow does. Restart the service only after editing the
+Caddyfile:
+
+```bash
+systemctl --user restart ml-vis
 ```
 
 ## Packages

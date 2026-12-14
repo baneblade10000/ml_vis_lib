@@ -1,0 +1,30 @@
+# Веб-сервер для собранного playground: раздаёт packages/playground/dist.
+# Копия в ~/.config/ml-vis/Caddyfile, запускается сервисом ml-vis.service.
+# После правки:  systemctl --user restart ml-vis
+{
+	admin off
+}
+
+:8080 {
+	root * /home/ubuntu/ml_vis_lib/packages/playground/dist
+	encode gzip
+
+	handle /health {
+		header Content-Type text/plain
+		respond <<EOF
+ok
+EOF
+	}
+
+	# Нет файла → 404, а не стартовая страница
+	handle /assets/* {
+		header Cache-Control "no-cache, must-revalidate"
+		file_server
+	}
+
+	# Есть файл → отдаём, иначе index.html (маршруты внутри SPA)
+	handle {
+		try_files {path} {path}/ /index.html
+		file_server
+	}
+}
