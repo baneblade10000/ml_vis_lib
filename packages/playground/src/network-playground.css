@@ -235,9 +235,11 @@
   stroke-width: 2.4;
 }
 
-/* Card-to-card links: a thin line with a small arrowhead, drawn in React
+/* Card-to-card links: a line with a small triangular head, drawn in React
    Flow's viewport portal — after the nodes in DOM order, so above the section
-   containers but under every card and subtopic row. Faint on purpose. */
+   containers but under every card and subtopic row. Faint on purpose: the
+   transparency sits on the whole link, so where the line runs under the head
+   the two do not add up. */
 .catalog-card-links {
   position: absolute;
   top: 0;
@@ -248,18 +250,22 @@
   pointer-events: none;
 }
 
+.catalog-card-link {
+  opacity: 0.3;
+}
+
 .catalog-card-link-line {
   fill: none;
   stroke: var(--link-accent);
-  stroke-opacity: 0.3;
   stroke-width: 10;
-  /* The same hairline at any zoom. */
+  stroke-linejoin: round;
+  /* The same width at any zoom. */
   vector-effect: non-scaling-stroke;
 }
 
 .catalog-card-link-head {
   fill: var(--link-accent);
-  fill-opacity: 0.5;
+  stroke: none;
 }
 
 .catalog-card-link.is-dimmed {
