@@ -107,9 +107,9 @@ const SECTION_SPOTS: Record<string, { x: number; y: number }> = {
   supervised: { x: 76, y: 1012 },
   optimization: { x: 4670, y: 1446 },
   math: { x: 4670, y: 2792 },
-  rl: { x: 2588, y: 3030 },
+  rl: { x: 2588, y: 3062 },
   evaluation: { x: 1076, y: 2906 },
-  theory: { x: 1966, y: 4070 },
+  theory: { x: 1966, y: 4104 },
 };
 
 export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };

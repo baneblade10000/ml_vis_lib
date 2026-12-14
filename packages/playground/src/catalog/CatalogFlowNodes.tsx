@@ -1,3 +1,4 @@
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { withAlpha, type CatalogAnchor, type CatalogNodeKind } from "./layout";
 
@@ -33,6 +34,15 @@ export type CatalogTreeFlowNode = Node<TreeNodeData, "section" | "subtopic">;
 export type CatalogVizFlowNode = Node<VizCardData, "viz">;
 export type CatalogTheoryFlowNode = Node<VizCardData, "theory">;
 
+/**
+ * Reports the measured height of a section header, in flow pixels. A long
+ * title wraps and the header outgrows HEADER_HEIGHT; the rows of the section
+ * are positioned from the measured value.
+ */
+export const HeaderHeightContext = createContext<(sectionId: string, height: number) => void>(
+  () => {},
+);
+
 const ANCHOR_POSITION: Record<CatalogAnchor, Position> = {
   top: Position.Top,
   right: Position.Right,
@@ -45,7 +55,18 @@ const ANCHOR_POSITION: Record<CatalogAnchor, Position> = {
  * parented to this one, so the body stays empty here — only the header band.
  * Hidden handles on every border anchor the progression edges to containers.
  */
-export function SectionFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
+export function SectionFlowNode({ id, data }: NodeProps<CatalogTreeFlowNode>) {
+  const headRef = useRef<HTMLDivElement>(null);
+  const reportHeight = useContext(HeaderHeightContext);
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!head) return;
+    const report = () => reportHeight(id, head.offsetHeight);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(head);
+    return () => observer.disconnect();
+  }, [id, reportHeight]);
   return (
     <div
       className={`catalog-section-node${data.dimmed ? " is-dimmed" : ""}${data.matched ? " is-matched" : ""}`}
@@ -74,7 +95,7 @@ export function SectionFlowNode({ data }: NodeProps<CatalogTreeFlowNode>) {
           className="catalog-graph-handle"
         />
       ))}
-      <div className="catalog-section-head">
+      <div ref={headRef} className="catalog-section-head">
         <span className="catalog-node-dot" />
         <span className="catalog-section-node-label">{data.label}</span>
         {data.vizCount > 0 && (

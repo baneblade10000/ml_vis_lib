@@ -34,6 +34,7 @@ import { searchCatalog, theoryNodeKey } from "./search";
 import { CARD_LINKS, layoutCardLinks, type CardLink, type CardLinkBox } from "./cardLinks";
 import { CatalogCardLinks } from "./CatalogCardLinks";
 import {
+  HeaderHeightContext,
   catalogNodeTypes,
   type CatalogTheoryFlowNode,
   type CatalogTreeFlowNode,
@@ -351,6 +352,7 @@ function cardBoxes(flowNodes: CatalogFlowNode[]): CardLinkBox[] {
 function stackChildren(
   flowNodes: CatalogFlowNode[],
   collapsedSections: ReadonlySet<string>,
+  headerHeights: ReadonlyMap<string, number>,
 ): CatalogFlowNode[] | null {
   const childHeight = (node: CatalogFlowNode) =>
     node.measured?.height ?? (node.type === "viz" ? CARD_SIZE.height : SUBTOPIC_SIZE.height);
@@ -378,7 +380,10 @@ function stackChildren(
     const sorted = [...visible].sort(
       (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
     );
-    let cursor = CONTAINER_STACK.contentTop;
+    // A header with a wrapped title is taller than the declared band.
+    let cursor =
+      (headerHeights.get(parentId) ?? HEADER_HEIGHT) +
+      (CONTAINER_STACK.contentTop - HEADER_HEIGHT);
     sorted.forEach((child, index) => {
       if (Math.abs(child.position.y - cursor) > 0.5) {
         next[indexById.get(child.id)!] = {
@@ -449,6 +454,18 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
   const collapsedRef = useRef(collapsedIds);
   collapsedRef.current = collapsedIds;
 
+  // Measured heights of the section headers (see HeaderHeightContext).
+  const [headerHeights, setHeaderHeights] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
+  const headerHeightsRef = useRef(headerHeights);
+  headerHeightsRef.current = headerHeights;
+  const reportHeaderHeight = useCallback((sectionId: string, height: number) => {
+    setHeaderHeights((prev) =>
+      prev.get(sectionId) === height ? prev : new Map(prev).set(sectionId, height),
+    );
+  }, []);
+
   // A folded section shrinks to its header band (+ border), a folded
   // subtopic hides the cards hanging under it.
   const displayNodes = useMemo<CatalogFlowNode[]>(() => {
@@ -457,7 +474,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       if (node.type === "section" && collapsedIds.has(node.id)) {
         return {
           ...node,
-          height: HEADER_HEIGHT + 2,
+          height: (headerHeights.get(node.id) ?? HEADER_HEIGHT) + 2,
           data: { ...node.data, collapsed: true },
         };
       }
@@ -475,9 +492,13 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       }
       return node;
     });
-  }, [computedNodes, collapsedIds, collapsedSubtopicIds]);
+  }, [computedNodes, collapsedIds, collapsedSubtopicIds, headerHeights]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CatalogFlowNode>(displayNodes);
+  // A header that grew or shrank moves the rows of its section.
+  useEffect(() => {
+    setNodes((prev) => stackChildren(prev, collapsedRef.current, headerHeights) ?? prev);
+  }, [headerHeights, setNodes]);
 
   // Links between cards follow the board: a fold, a drag or a search changes
   // the boxes they are drawn from.
@@ -507,7 +528,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       onNodesChange(changes);
       if (changes.some((change) => change.type === "dimensions")) {
         setNodes((prev) => {
-          const stacked = stackChildren(prev, collapsedRef.current);
+          const stacked = stackChildren(prev, collapsedRef.current, headerHeightsRef.current);
           if (stacked) boundsRef.current = computeBoundsFromNodes(stacked);
           return stacked ?? prev;
         });
@@ -559,7 +580,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
         position: prevById.get(node.id)?.position ?? node.position,
         measured: prevById.get(node.id)?.measured ?? node.measured,
       }));
-      return stackChildren(merged, collapsedRef.current) ?? merged;
+      return stackChildren(merged, collapsedRef.current, headerHeightsRef.current) ?? merged;
     });
   }, [displayNodes, setNodes]);
 
@@ -603,6 +624,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
       style={{ "--edge-dash": `${EDGE_DASH / zoom} ${EDGE_DASH / zoom}` } as CSSProperties}
     >
       <div ref={canvasRef} className="catalog-graph-canvas">
+        <HeaderHeightContext.Provider value={reportHeaderHeight}>
         <ReactFlow
           nodes={nodes}
           edges={computedEdges}
@@ -621,6 +643,7 @@ function CatalogTopicGraphInner({ query }: CatalogTopicGraphProps) {
           <Controls showInteractive={false} position="bottom-right" />
           <CatalogCardLinks links={cardLinks} />
         </ReactFlow>
+        </HeaderHeightContext.Provider>
         {noMatches && <p className="catalog-graph-empty">{t("catalogSearchEmpty")}</p>}
       </div>
     </div>

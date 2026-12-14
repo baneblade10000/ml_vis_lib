@@ -45,7 +45,8 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
   children: [
     {
       id: "supervised",
-      label: { ru: "Классическое обучение с учителем", en: "Classical supervised learning" },
+      label: { ru: "Классические алгоритмы обучения с учителем",
+        en: "Classical supervised learning algorithms" },
       accent: SECTION_ACCENTS.supervised,
       children: [
         {
@@ -93,7 +94,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
     },
     {
       id: "dl-intro",
-      label: { ru: "Глубокое обучение — введение", en: "Deep learning — introduction" },
+      label: { ru: "Основы глубокого обучения", en: "Deep learning basics" },
       accent: SECTION_ACCENTS.dlIntro,
       children: [
         {
