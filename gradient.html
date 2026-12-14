@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Градиентные методы оптимизации — интерактивный плейграунд</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./gradient/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Градиентные методы оптимизации</h1>
+    <span class="subtitle">Gradient descent · Adagrad · RMSProp · Adadelta · Adam на тестовых поверхностях</span>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- ================= ПАНЕЛЬ УПРАВЛЕНИЯ ================= -->
+  <div class="controls">
+    <div class="card">
+      <h2>Поверхность</h2>
+      <div class="chips" id="surfaceChips"></div>
+      <p class="hint"><span id="formula"></span></p>
+    </div>
+
+    <div class="card trajectories-card">
+      <h2>Методы</h2>
+      <div id="trajectories"></div>
+      <button class="btn add-run" id="btnAddRun">+ Добавить траекторию</button>
+    </div>
+
+    <div class="card">
+      <h2>Управление</h2>
+
+      <div class="param-group">
+        <span class="label">Шагов за кадр</span>
+        <select id="perFrameSel" class="param-select">
+          <option value="1" selected>1</option>
+          <option value="2">2</option>
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+
+      <div class="param-group">
+        <span class="label">Максимальное число шагов</span>
+        <select id="maxSteps" class="param-select">
+          <option value="200" selected>200</option>
+          <option value="1000">1000</option>
+          <option value="2000">2000</option>
+          <option value="5000">5000</option>
+          <option value="10000">10000</option>
+        </select>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="btnRun">▶ Пуск</button>
+        <button class="btn" id="btnStep">Шаг</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btnReset">Сброс</button>
+        <button class="btn accent" id="btnRandom">Случайный старт</button>
+        <button class="btn" id="btnStepsDrawer">Шаги</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ================= ВИЗУАЛИЗАЦИЯ ================= -->
+  <div class="plots">
+    <div class="card field-card">
+      <div class="plot-title">
+        <span>Линии уровня и траектория</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="chips" id="viewModeChips">
+            <span class="chip active" data-view="2d">2D Карта</span>
+            <span class="chip" data-view="3d">3D Поверхность</span>
+          </div>
+          <span class="badge" id="iterBadge">шаг 0 / 2000</span>
+        </div>
+      </div>
+      <div class="field-wrap">
+        <canvas id="cvField" width="760" height="760"></canvas>
+        <canvas id="cv3d" width="760" height="760" style="display:none;cursor:grab"></canvas>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card" id="lossCard">
+        <div class="plot-title">
+          <span>Значение функции f по шагам</span>
+          <button class="drawer-close loss-expand" id="btnLossExpand" title="Развернуть">⤢</button>
+        </div>
+        <canvas id="cvLoss" width="620" height="315"></canvas>
+      </div>
+      <div class="card" id="statusCard">
+        <h2>Сравнение</h2>
+        <div id="statusList" class="status-list"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<!-- ==================== БОКОВАЯ ПАНЕЛЬ: СПИСОК ШАГОВ ==================== -->
+<div class="drawer-overlay" id="stepsOverlay"></div>
+<aside class="drawer" id="stepsDrawer" aria-hidden="true">
+  <div class="drawer-header">
+    <h3 id="stepsDrawerTitle">📋 Траектория по шагам</h3>
+    <span class="badge" id="stepsDrawerBadge">0 шагов</span>
+    <span class="spacer"></span>
+    <button class="drawer-close" id="stepsClose" title="Закрыть">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div style="overflow-x:auto">
+      <table class="run-table">
+        <thead>
+          <tr>
+            <th>Шаг</th>
+            <th class="num">x</th>
+            <th class="num">y</th>
+            <th class="num">f(x, y)</th>
+          </tr>
+        </thead>
+        <tbody id="stepsTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</aside>
+
+<script type="module" src="./gradient/main.js"></script>
+</body>
+</html>

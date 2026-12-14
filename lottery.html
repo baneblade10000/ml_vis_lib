@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lottery Ticket Hypothesis — интерактивный плейграунд</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка с вкладками живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./lottery/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Lottery Ticket Hypothesis</h1>
+    <span class="subtitle">Поиск разреженных «выигрышных билетов» в нейронных сетях (Frankle &amp; Carbin, 2019)</span>
+  </div>
+
+  <nav class="tabs" aria-label="Рабочая область">
+    <button class="tab" data-tab="data">Данные</button>
+    <button class="tab active" data-tab="viz">Эксперимент</button>
+  </nav>
+</header>
+
+
+<!-- ================= ДАННЫЕ ================= -->
+<div class="app data-app" id="tabData" style="display:none">
+  <div class="card">
+    <h2>Выборка</h2>
+
+    <div class="param-group">
+      <span class="label">Форма выборки</span>
+      <div class="chips" id="shapeChips">
+        <span class="chip active" data-shape="spiral">Спираль</span>
+        <span class="chip" data-shape="circle">Круг</span>
+        <span class="chip" data-shape="xor">XOR</span>
+        <span class="chip" data-shape="moons">Луны</span>
+      </div>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Число точек (Train + Test)</span>
+      <div class="param-row">
+        <input type="range" id="nSamples" min="100" max="600" step="20" value="300">
+        <input type="text" class="param-input" id="nSamplesNum" value="300">
+      </div>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Шум в данных</span>
+      <div class="param-row">
+        <input type="range" id="noise" min="0" max="0.35" step="0.01" value="0.08">
+        <input type="text" class="param-input" id="noiseNum" value="0.08">
+      </div>
+    </div>
+
+    <button class="btn" id="btnRegen">🔄 Новая выборка</button>
+
+    <p class="hint">
+      Около 25% точек откладывается на тест. Смена данных сбрасывает эксперимент.
+    </p>
+  </div>
+
+  <div class="card preview-card">
+    <h2>Предпросмотр выборки</h2>
+    <canvas id="cvDataPreview" width="280" height="280"></canvas>
+    <p class="hint">
+      Точки с тёмной обводкой — обучение, с белой — тест. Классы: индиго — 0,
+      голубой — 1.
+    </p>
+  </div>
+</div>
+
+
+<!-- ================= ВИЗУАЛИЗАЦИЯ ================= -->
+<div class="app" id="tabViz">
+
+  <!-- Левая панель управления -->
+  <aside class="card controls">
+    <h2>Архитектура и обучение</h2>
+
+    <div class="param-group">
+      <div class="param-head">
+        <span class="label">Скрытые слои: <b id="layerCountLabel">2</b></span>
+        <div class="btn-row">
+          <button class="btn btn--slim" id="btnRemoveLayer" title="Убрать слой">− Слой</button>
+          <button class="btn btn--slim" id="btnAddLayer" title="Добавить слой">+ Слой</button>
+        </div>
+      </div>
+
+      <!-- Сюда JS рендерит карточки слоёв с кнопками + и − для нейронов -->
+      <div id="archBuilder" class="arch-builder"></div>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Эпох на каждый раунд</span>
+      <div class="param-row">
+        <input type="range" id="epochs" min="20" max="200" step="10" value="80">
+        <input type="text" class="param-input" id="epochsNum" value="80">
+      </div>
+    </div>
+
+    <div class="param-group param-group--split">
+      <span class="label">Learning rate</span>
+      <input type="text" inputmode="decimal" class="param-input" id="lrNum" value="0.03">
+    </div>
+
+    <div class="param-group">
+      <span class="label">Функция активации (скрытые слои)</span>
+      <select id="actSelect">
+        <option value="tanh" selected>Tanh</option>
+        <option value="relu">ReLU</option>
+        <option value="leaky_relu">Leaky ReLU (0.01)</option>
+        <option value="sigmoid">Sigmoid</option>
+      </select>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Оптимизатор</span>
+      <select id="optSelect">
+        <option value="sgd">SGD (обычный)</option>
+        <option value="momentum">SGD + Momentum (0.9)</option>
+        <option value="rmsprop">RMSprop</option>
+        <option value="adam" selected>Adam</option>
+      </select>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Регуляризация и коэффициент λ</span>
+      <div class="param-row">
+        <select id="regTypeSelect" class="grow">
+          <option value="none" selected>Нет</option>
+          <option value="l1">L1 (Lasso)</option>
+          <option value="l2">L2 (Ridge)</option>
+        </select>
+        <input type="text" inputmode="decimal" class="param-input" id="regLambdaNum" value="0.002" title="Коэффициент λ">
+      </div>
+    </div>
+
+    <hr>
+
+    <h2>Прунинг (Magnitude Pruning)</h2>
+
+    <div class="param-group">
+      <span class="label">Доля обрезки за раунд</span>
+      <div class="param-row">
+        <input type="range" id="pruneRate" min="0.1" max="0.9" step="0.05" value="0.25">
+        <input type="text" class="param-input" id="pruneRateNum" value="0.25">
+      </div>
+    </div>
+
+    <div class="action-stack">
+      <button class="btn primary" id="btnTrainDense">1. Обучить плотную сеть (W₀)</button>
+      <div class="btn-row">
+        <button class="btn accent" id="btnPruneStep" style="flex:1" disabled>2. Обрезать (+1 раунд)</button>
+        <button class="btn" id="btnUndoPrune" title="Откатить последний раунд прунинга" disabled>↩ Назад</button>
+      </div>
+      <button class="btn" id="btnResetAll">Сбросить всё</button>
+    </div>
+
+    <hr>
+
+    <h2>Сводка эксперимента</h2>
+    <div>
+      <div class="stat-row"><span>Раунд прунинга:</span><b id="stRound">0</b></div>
+      <div class="stat-row"><span>Активных весов:</span><b id="stWeights">—</b></div>
+      <div class="stat-row"><span>Dense (Test Acc):</span><b id="stAccDense" class="stat-dense">—</b></div>
+      <div class="stat-row"><span>Ticket W₀ (Test Acc):</span><b id="stAccTicket" class="stat-ticket">—</b></div>
+      <div class="stat-row"><span>Random W₀' (Test Acc):</span><b id="stAccRand" class="stat-rand">—</b></div>
+    </div>
+  </aside>
+
+  <!-- Правая область визуализации -->
+  <section class="plots">
+
+    <!-- Графы архитектуры -->
+    <div class="grid-2">
+      <div class="card plot-box">
+        <div class="plot-title">
+          <span>Исходная плотная сеть (Dense 100%)</span>
+          <span class="badge" id="badgeDense">не обучена</span>
+        </div>
+        <canvas id="cvGraphDense" width="440" height="210"></canvas>
+      </div>
+
+      <div class="card plot-box">
+        <div class="plot-title">
+          <span>Выигрышный билет (Маска M ⊙ W₀)</span>
+          <span class="badge" id="badgeTicket">ожидает обрезки</span>
+        </div>
+        <canvas id="cvGraphTicket" width="440" height="210"></canvas>
+      </div>
+    </div>
+
+    <!-- Карты решений -->
+    <div class="grid-3">
+      <div class="card plot-box">
+        <div class="plot-title">
+          <span>1. Dense (100% весов)</span>
+          <span class="badge" id="bFieldDense">—</span>
+        </div>
+        <canvas id="cvFieldDense" width="260" height="260"></canvas>
+      </div>
+
+      <div class="card plot-box">
+        <div class="plot-title">
+          <span>2. Выигрышный билет (W₀)</span>
+          <span class="badge" id="bFieldTicket">—</span>
+        </div>
+        <canvas id="cvFieldTicket" width="260" height="260"></canvas>
+      </div>
+
+      <div class="card plot-box">
+        <div class="plot-title">
+          <span>3. Случайные веса (W₀')</span>
+          <span class="badge" id="bFieldRand">—</span>
+        </div>
+        <canvas id="cvFieldRand" width="260" height="260"></canvas>
+      </div>
+    </div>
+
+    <!-- Графики в отдельных системах координат -->
+    <div class="grid-2">
+      <div class="card plot-box">
+        <div class="plot-title"><span>Кривая Test Loss (последний раунд)</span></div>
+        <canvas id="cvChartLoss" width="440" height="150"></canvas>
+      </div>
+
+      <div class="card plot-box">
+        <div class="plot-title"><span>Точность от разреженности (по раундам IMP)</span></div>
+        <canvas id="cvChartSparsity" width="440" height="150"></canvas>
+      </div>
+    </div>
+
+  </section>
+</div>
+
+<script type="module" src="./lottery/main.js"></script>
+</body>
+</html>

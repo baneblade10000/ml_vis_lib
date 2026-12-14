@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Конструктивная аппроксимация — интерактивный плейграунд</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка с вкладками живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./approx/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Конструктивная аппроксимация</h1>
+    <span class="subtitle">Сеть 1–N–1 собирает кривую из смещённых функций активации</span>
+  </div>
+
+  <nav class="tabs" aria-label="Рабочая область">
+    <button class="tab" data-tab="data">Данные</button>
+    <button class="tab active" data-tab="viz">Аппроксимация</button>
+  </nav>
+</header>
+
+
+<!-- ================= ДАННЫЕ ================= -->
+<div class="app data-app" id="tabData" style="display:none">
+  <div class="card">
+    <h2>Целевая кривая</h2>
+
+    <!-- Сюда JS рендерит чипы TARGETS -->
+    <div class="param-group">
+      <span class="label">Функция f(x)</span>
+      <div class="chips" id="targetChips"></div>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Точек выборки</span>
+      <div class="param-row">
+        <input type="range" id="count" min="50" max="500" step="10" value="200">
+        <input type="text" class="param-input" id="countNum" value="200">
+      </div>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Шум в данных</span>
+      <div class="param-row">
+        <input type="range" id="noise" min="0" max="0.3" step="0.01" value="0">
+        <input type="text" class="param-input" id="noiseNum" value="0.00">
+      </div>
+    </div>
+
+    <button class="btn" id="btnResample">🔄 Новая выборка</button>
+
+    <p class="hint">
+      Сеть видит кривую только через точки выборки: веса и сдвиги подбираются по ним.
+      Сама кривая на графике — для сверки. Смена данных заново собирает конструкцию.
+    </p>
+  </div>
+
+  <div class="card preview-card">
+    <h2>Целевая кривая и выборка</h2>
+    <canvas id="cvDataPreview"></canvas>
+    <p class="hint">Линия — целевая функция f(x), точки — выборка.</p>
+  </div>
+</div>
+
+
+<!-- ================= АППРОКСИМАЦИЯ ================= -->
+<div class="app" id="tabViz">
+
+  <!-- Левая панель управления -->
+  <aside class="card controls">
+    <h2>Функция активации</h2>
+
+    <div class="param-group">
+      <span class="label">Активация скрытых нейронов φ</span>
+      <select id="actSelect">
+        <option value="sigmoid" selected>Сигмоида</option>
+        <option value="tanh">Tanh</option>
+        <option value="relu">ReLU</option>
+        <option value="gauss">Гаусс (RBF)</option>
+        <option value="heaviside">Хевисайд (ступенька)</option>
+      </select>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Крутизна k: <b id="steepLabel">6.0</b></span>
+      <div class="param-row">
+        <input type="range" id="steepRange" min="0" max="100" step="1">
+        <input type="text" inputmode="decimal" class="param-input" id="steepNum" value="6.0">
+      </div>
+      <p class="hint" id="steepHint">Аргумент активации u = k·(x − c): чем больше k, тем круче и уже «столбик».</p>
+    </div>
+
+    <hr>
+
+    <h2>Конструкция</h2>
+
+    <div class="param-group">
+      <div class="param-head">
+        <span class="label">Нейронов: <b id="neuronCount">8</b></span>
+        <div class="btn-row">
+          <button class="btn btn--slim" id="btnRemoveNeuron" title="Убрать последний добавленный нейрон">− Нейрон</button>
+          <button class="btn btn--slim" id="btnAddNeuron" title="Добавить нейрон туда, где ошибка больше всего">+ Нейрон</button>
+        </div>
+      </div>
+      <p class="hint">
+        Новый нейрон встаёт туда, где ошибка максимальна; веса всех нейронов
+        при этом пересчитываются точно (МНК).
+      </p>
+    </div>
+
+    <div class="param-group">
+      <span class="label">Learning rate (Adam)</span>
+      <input type="text" inputmode="decimal" class="param-input" id="lrNum" value="0.05">
+    </div>
+
+    <div class="action-stack">
+      <button class="btn" id="btnReveal">▶ Собрать по шагам</button>
+      <button class="btn primary" id="btnTrain">▶ Обучить сдвиги и веса</button>
+      <button class="btn" id="btnReset">Вернуть конструкцию</button>
+    </div>
+
+    <hr>
+
+    <h2>Сводка</h2>
+    <div>
+      <div class="stat-row"><span>Параметров сети:</span><b id="stParams">—</b></div>
+      <div class="stat-row"><span>Ошибка (RMSE):</span><b id="stRmse" class="stat-model">—</b></div>
+      <div class="stat-row"><span>До правок (жадный шаг):</span><b id="stGreedy">—</b></div>
+    </div>
+  </aside>
+
+  <!-- Правая область визуализации -->
+  <section class="plots">
+
+    <!-- Главный график -->
+    <div class="card plot-box">
+      <div class="plot-title">
+        <span>ŷ(x) = b + Σ vᵢ·φ(k·(x − cᵢ))</span>
+        <span class="badge" id="heroBadge">—</span>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><i class="legend-line"></i>приближение сети</span>
+        <span class="legend-item"><i class="legend-line legend-line--target"></i>целевая кривая</span>
+        <span class="legend-item"><i class="legend-swatch"></i>столбик нейрона — его вклад</span>
+      </div>
+      <canvas id="cvHero" class="hero-cv"></canvas>
+      <p class="hint">
+        Столбики растут от оси, как на интеграле Римана: верх каждого —
+        приближение сети, подъём внутри столбика — вклад его нейрона. Кружок на
+        верхнем крае можно тянуть: по горизонтали — сдвиг cᵢ, по вертикали — вес vᵢ.
+      </p>
+    </div>
+
+    <!-- Карточки нейронов -->
+    <div class="card">
+      <h2>Нейроны: смещённые функции активации</h2>
+      <!-- Сюда JS рендерит карточки: мини-график активации и два ползунка -->
+      <div id="neuronGrid" class="neuron-grid"></div>
+      <p class="hint" id="neuronEmpty">Нейронов пока нет — добавьте первый кнопкой «+ Нейрон».</p>
+    </div>
+
+    <!-- Диаграммы ошибки -->
+    <div class="grid-2">
+      <div class="card plot-box">
+        <div class="plot-title"><span>Ошибка жадной конструкции от числа нейронов</span></div>
+        <canvas id="cvChartCount" class="chart-cv"></canvas>
+      </div>
+
+      <div class="card plot-box">
+        <div class="plot-title"><span>Ошибка по эпохам обучения</span></div>
+        <canvas id="cvChartLoss" class="chart-cv"></canvas>
+      </div>
+    </div>
+
+  </section>
+</div>
+
+<script type="module" src="./approx/main.js"></script>
+</body>
+</html>
