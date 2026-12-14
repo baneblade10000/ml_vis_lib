@@ -125,7 +125,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
     },
     {
       id: "dl-architectures",
-      label: { ru: "Глубокое обучение — архитектуры", en: "Deep learning — architectures" },
+      label: { ru: "Архитектуры нейронных сетей", en: "Neural network architectures" },
       accent: SECTION_ACCENTS.dlArchitectures,
       children: [
         {
