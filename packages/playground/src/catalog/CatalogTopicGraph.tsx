@@ -52,7 +52,7 @@ const ALL_CARD_LINKS: readonly CardLink[] = CARD_LINKS.concat(
   }),
 );
 
-const MIN_ZOOM = 0.12;
+const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 1.5;
 const FIT_MAX_ZOOM = 0.9;
 

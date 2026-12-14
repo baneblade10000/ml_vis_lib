@@ -73,22 +73,22 @@ export interface CatalogTreeLayout {
 }
 
 /* Container geometry (keep in sync with network-playground.css). */
-const CONTAINER_PAD = 44;
-export const HEADER_HEIGHT = 54;
-const HEADER_GAP = 14;
+const CONTAINER_PAD = 62;
+export const HEADER_HEIGHT = 86;
+const HEADER_GAP = 20;
 /**
  * Columns by depth: section containers → subtopics → visualization cards.
  * A subtopic row stands CARD_INDENT out on both sides of its cards.
  */
-const CARD_WIDTH = 460;
-const CARD_HEIGHT = 101;
-const CARD_GAP = 9;
+const CARD_WIDTH = 660;
+const CARD_HEIGHT = 150;
+const CARD_GAP = 14;
 export const CARD_INDENT = 26;
 const SUBTOPIC_WIDTH = CARD_WIDTH + CARD_INDENT * 2;
-const SUBTOPIC_HEIGHT = 53;
-const SUBTOPIC_GAP = 14;
+const SUBTOPIC_HEIGHT = 86;
+const SUBTOPIC_GAP = 20;
 /** Gap between section containers, both axes. */
-const CONTAINER_GAP = 92;
+const CONTAINER_GAP = 130;
 
 /**
  * Hand-tuned freeform placement of the section containers — a board of
@@ -101,15 +101,15 @@ const CONTAINER_GAP = 92;
  * down by resolveOverlaps once its height is measured.
  */
 const SECTION_SPOTS: Record<string, { x: number; y: number }> = {
-  "dl-architectures": { x: 1754, y: 0 },
-  generative: { x: 2664, y: 338 },
-  "dl-intro": { x: 978, y: 474 },
-  supervised: { x: 54, y: 632 },
-  optimization: { x: 3360, y: 904 },
-  math: { x: 3360, y: 1745 },
-  rl: { x: 1862, y: 1610 },
-  evaluation: { x: 774, y: 1604 },
-  theory: { x: 1414, y: 2170 },
+  "dl-architectures": { x: 2438, y: 0 },
+  generative: { x: 3702, y: 540 },
+  "dl-intro": { x: 1360, y: 758 },
+  supervised: { x: 76, y: 1012 },
+  optimization: { x: 4670, y: 1446 },
+  math: { x: 4670, y: 2792 },
+  rl: { x: 2588, y: 3030 },
+  evaluation: { x: 1076, y: 2906 },
+  theory: { x: 1966, y: 4070 },
 };
 
 export const SUBTOPIC_SIZE = { width: SUBTOPIC_WIDTH, height: SUBTOPIC_HEIGHT };

@@ -296,44 +296,43 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 54px;
-  padding: 0 18px;
+  gap: 17px;
+  /* Not a fixed height: a long title wraps to a second line. */
+  min-height: 86px;
+  padding: 12px 25px;
   background: var(--topic-accent-soft);
   border-bottom: 1px solid var(--nn-border);
 }
 
 .catalog-node-dot {
-  width: 12px;
-  height: 12px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
   border-radius: var(--nn-radius-full);
   background: var(--topic-accent);
 }
 
 .catalog-section-node-label {
-  font-size: 1.212rem;
+  font-size: 2.424rem;
   font-weight: 650;
+  line-height: 1.2;
   color: var(--nn-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .catalog-section-node-count {
   margin-left: auto;
   flex-shrink: 0;
-  padding: 2px 10px;
+  padding: 2px 14px;
   background: var(--nn-surface);
   border-radius: var(--nn-radius-full);
-  font-size: 0.975rem;
+  font-size: 1.95rem;
   font-weight: 700;
   color: var(--topic-accent);
 }
 
 .catalog-section-chevron {
   flex-shrink: 0;
-  font-size: 1rem;
+  font-size: 2rem;
   line-height: 1;
   color: var(--topic-accent);
   transition: transform 180ms ease;
@@ -347,9 +346,9 @@
 .catalog-subtopic-node {
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 512px;
-  padding: 12px 16px;
+  gap: 13px;
+  width: 712px;
+  padding: 17px 22px;
   background: var(--nn-surface);
   border: 1.5px solid var(--topic-accent);
   border-left-width: 5px;
@@ -369,11 +368,9 @@
 }
 
 .catalog-subtopic-node-label {
-  font-size: 1.1rem;
+  font-size: 2.2rem;
+  line-height: 1.25;
   color: var(--nn-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .catalog-subtopic-node.is-ghost .catalog-subtopic-node-label {
@@ -383,18 +380,18 @@
 .catalog-subtopic-node-count {
   margin-left: auto;
   flex-shrink: 0;
-  padding: 1px 9px;
+  padding: 1px 13px;
   background: var(--topic-accent-soft);
   border-radius: var(--nn-radius-full);
-  font-size: 0.925rem;
+  font-size: 1.85rem;
   font-weight: 700;
   color: var(--topic-accent);
 }
 
 .catalog-viz-node {
-  width: 460px;
-  min-height: 101px;
-  padding: 13px 16px 13px 18px;
+  width: 660px;
+  min-height: 150px;
+  padding: 18px 22px 18px 25px;
   background: var(--nn-surface);
   border: 1px solid var(--nn-border-strong);
   border-left: 4px solid var(--topic-accent);
@@ -419,7 +416,7 @@
 
 .catalog-viz-node-title {
   margin: 0 0 5px;
-  font-size: 1.15rem;
+  font-size: 2.3rem;
   font-weight: 650;
   color: var(--nn-text);
 }
@@ -432,7 +429,7 @@
     repeating-linear-gradient(
       -45deg,
       transparent 0 6px,
-      rgba(15, 118, 110, 0.045) 6px 14px
+      rgba(15, 118, 110, 0.045) 6px 20px
     ),
     var(--nn-surface);
 }
@@ -443,11 +440,11 @@
 
 .catalog-viz-node-badge {
   display: inline-block;
-  margin-right: 0.562rem;
-  padding: 0.062rem 0.5rem;
+  margin-right: 1.124rem;
+  padding: 0.124rem 1rem;
   border: 1px solid rgba(15, 118, 110, 0.45);
-  border-radius: 1149px;
-  font-size: 0.8rem;
+  border-radius: 1609px;
+  font-size: 1.6rem;
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -497,7 +494,7 @@
 
 .catalog-viz-node-description {
   margin: 0;
-  font-size: 1rem;
+  font-size: 2rem;
   line-height: 1.4;
   color: var(--nn-text-secondary);
 }
@@ -507,10 +504,10 @@
    indented numbered subtopics, viz links inline right after the title. */
 .catalog-outline {
   margin-top: 1rem;
-  max-width: 40rem;
+  max-width: 72rem;
   display: flex;
   flex-direction: column;
-  gap: 1.05rem;
+  gap: 1.6rem;
 }
 
 .catalog-outline-topic {
@@ -518,7 +515,7 @@
   align-items: baseline;
   gap: 0.5rem;
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 1.96rem;
   font-weight: 700;
   color: var(--nn-text);
 }
@@ -539,8 +536,8 @@
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.14rem 0 0.14rem 1.45rem;
-  font-size: 0.9rem;
+  padding: 0.2rem 0 0.2rem 2.6rem;
+  font-size: 1.8rem;
   line-height: 1.4;
 }
 
