@@ -469,7 +469,8 @@ canvas.grid:hover { box-shadow: var(--nn-shadow-glow); }
   border-radius: var(--nn-radius-md);
   font-size: 12px;
 }
-.info.empty { color: var(--nn-text-muted); text-align: center; }
+/* Без выбранной точки панель сведений не показывается вовсе. */
+.info.empty { display: none; }
 .info code {
   padding: 1px 5px;
   border-radius: 3px;

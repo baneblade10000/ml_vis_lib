@@ -162,9 +162,8 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
       <div class="minis" id="minisBoost"></div>
     </div>
 
-    <div class="info empty" id="clickInfo">
-      Кликните по точке на плоскости — покажу вклад отдельных деревьев.
-    </div>
+    <!-- Панель сведений о выбранной точке: пока точка не выбрана, скрыта (.info.empty) -->
+    <div class="info empty" id="clickInfo"></div>
   </div>
 
   <div class="card">
@@ -257,7 +256,7 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
         <button class="btn" id="btnResetData">↺ Сбросить</button>
         <button class="btn" id="btnOpenDataStats">Описательная статистика</button>
         <label class="btn">Импорт CSV <input type="file" id="csvInput" accept=".csv,.txt" hidden></label>
-        <button class="btn" id="btnExportCsv">⬇ CSV</button>
+        <button class="btn" id="btnExportCsv">Экспорт CSV</button>
       </div>
       <span class="data-count" id="dataCount"></span>
     </div>
@@ -307,8 +306,8 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
       <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap">
         <button class="btn primary" id="btnGenTable">Сгенерировать</button>
         <button class="btn" id="btnAddTableRow">+ Строка</button>
-        <button class="btn" id="btnOpenStats">📊 Описательная статистика</button>
-        <button class="btn" id="btnExportTable">⬇ CSV</button>
+        <button class="btn" id="btnOpenStats">Описательная статистика</button>
+        <button class="btn" id="btnExportTable">Экспорт CSV</button>
       </div>
       <span class="data-count" id="tCount"></span>
     </div>
@@ -498,7 +497,7 @@ if (location.hash === '#embedded') document.documentElement.classList.add('embed
 <div class="drawer-overlay" id="statsOverlay"></div>
 <aside class="drawer" id="statsDrawer" aria-hidden="true">
   <div class="drawer-header">
-    <h3>📊 Описательная статистика</h3>
+    <h3>Описательная статистика</h3>
     <span class="badge" id="statsBadge">0 строк</span>
     <span class="spacer"></span>
     <button class="drawer-close" id="statsClose" title="Закрыть">✕</button>

@@ -262,7 +262,7 @@ function renderMinis(container, trees, source) {
     wrap.className = 'mini';
     wrap.title = 'Открыть диаграмму дерева';
     wrap.onclick = () => {
-      setTitle(source === 'forest' ? '🌲 Дерево леса' : '🚀 Итерация бустинга');
+      setTitle(source === 'forest' ? 'Дерево леса' : 'Итерация бустинга');
       openTree(trees, idx, state.selected != null ? state.X[state.selected] : null);
     };
     const c = document.createElement('canvas');
@@ -574,7 +574,7 @@ function selectPoint(idx, which) {
 
   if (idx == null) {
     info.classList.add('empty');
-    info.textContent = 'Кликните по точке на сетке или строке таблицы.';
+    info.innerHTML = '';
     renderAll(); renderTable(); return;
   }
   info.classList.remove('empty');
@@ -590,11 +590,11 @@ function selectPoint(idx, which) {
     if (treesF.length) {
       const votes = treesF.map(t => predictTree(t, state.X[idx]));
       const avg = votes.reduce((a, v) => a + v, 0) / votes.length;
-      html += `🌲 <b>Лес:</b> p = <code>${avg.toFixed(3)}</code> · голоса: ${votes.map(v => `<code>${v.toFixed(2)}</code>`).join(' ')}<br>`;
+      html += `<b>Лес:</b> p = <code>${avg.toFixed(3)}</code> · голоса: ${votes.map(v => `<code>${v.toFixed(2)}</code>`).join(' ')}<br>`;
 
       // Сразу открываем панель с деревьями Леса для этой точки
       if (which === 'forest') {
-        setTitle('🌲 Дерево леса');
+        setTitle('Дерево леса');
         openTree(treesF, 0, state.X[idx]);
       }
     } else if (which === 'forest') {
@@ -610,7 +610,7 @@ function selectPoint(idx, which) {
         const c = state.boost.lr * predictTree(t, state.X[idx]);
         f += c; return c;
       });
-      html += `🚀 <b>Бустинг:</b> F0 = <code>${state.boost.F0.toFixed(2)}</code> + вклады [${contribs.map(c => `<code>${c.toFixed(2)}</code>`).join(', ')}] → p = <code>${sigmoid(f).toFixed(3)}</code>`;
+      html += `<b>Бустинг:</b> F0 = <code>${state.boost.F0.toFixed(2)}</code> + вклады [${contribs.map(c => `<code>${c.toFixed(2)}</code>`).join(', ')}] → p = <code>${sigmoid(f).toFixed(3)}</code>`;
 
       // Сразу открываем панель с деревьями Бустинга для этой точки
       if (which === 'boost') {
@@ -1653,7 +1653,7 @@ function renderTableForestResults() {
       if (!activeTrees.length) return;
       TABLE.selectedForestRow = idx;
       renderTableForestResults();
-      setTitle(`🌲 Лес (табл.) · образец #${s.origIdx}`);
+      setTitle(`Лес (табл.) · образец #${s.origIdx}`);
       openTree(activeTrees, 0, s.x);
     };
     body.appendChild(tr);
@@ -1695,7 +1695,7 @@ function renderTableBoostResults() {
       if (!TABLE.boost) return;
       TABLE.selectedBoostRow = idx;
       renderTableBoostResults();
-      setTitle(`🚀 Бустинг (табл.) · образец #${s.origIdx}`);
+      setTitle(`Бустинг (табл.) · образец #${s.origIdx}`);
       openTree(TABLE.boost.trees, 0, s.x);
     };
     body.appendChild(tr);
@@ -1797,7 +1797,7 @@ function trueProb(shape, x1, x2, noise) {
 
 function runBvdAnalysis() {
   const btn = $('btnCalcBvd');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Считаем...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Считаем...'; }
   setTimeout(() => {
     compute2dBvdData();
     // Если модели ещё не были запущены, показываем кривые для текущего или полного шага
@@ -1809,7 +1809,7 @@ function runBvdAnalysis() {
     } else {
       renderCharts();
     }
-    if (btn) { btn.disabled = false; btn.textContent = '📊 Оценить Bias² и Variance'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Оценить Bias² и Variance'; }
   }, 15);
 }
 
@@ -2012,7 +2012,7 @@ function drawActiveChartsDrawer(recalcBvd = false) {
     : (TABLE.boost ? TABLE.boost.trees.length : 0);
 
   if (isForest) {
-    $('chartsDrawerTitle').textContent = '🌲 Графики: Random Forest (табл.)';
+    $('chartsDrawerTitle').textContent = 'Графики: Random Forest (табл.)';
     $('chartsDrawerBadge').textContent = `${curStep} / ${TABLE.forest?.length || TABLE.params.nTrees} дер.`;
 
     if (curStep > 0) {
@@ -2038,7 +2038,7 @@ function drawActiveChartsDrawer(recalcBvd = false) {
       drawLossChart(cTeA, 330, 115, [], SERIES.okDeep, { title: 'Test Accuracy' });
     }
   } else {
-    $('chartsDrawerTitle').textContent = '🚀 Графики: Gradient Boosting (табл.)';
+    $('chartsDrawerTitle').textContent = 'Графики: Gradient Boosting (табл.)';
     $('chartsDrawerBadge').textContent = `${curStep} / ${TABLE.params.nIters} итер.`;
 
     if (curStep > 0) {
