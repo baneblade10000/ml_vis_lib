@@ -1,0 +1,17 @@
+{
+  "name": "transformer_blocks",
+  "type": "module",
+  "description": "Block-constructor language model (Rust CPU) for the ml_vis_lib Transformer constructor page",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "transformer_blocks_bg.wasm",
+    "transformer_blocks.js",
+    "transformer_blocks.d.ts"
+  ],
+  "main": "transformer_blocks.js",
+  "types": "transformer_blocks.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

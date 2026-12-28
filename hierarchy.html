@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Иерархическая классификация</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка с вкладками живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./hierarchy/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Иерархическая классификация</h1>
+    <span class="subtitle">S² · ℝ² · триплет-лосс · иерархический softmax</span>
+  </div>
+  <nav class="tabs" aria-label="Рабочая область">
+    <button class="tab" data-tab="data">Данные</button>
+    <button class="tab active" data-tab="sphere">Сфера S²</button>
+    <button class="tab" data-tab="plane">Плоскость</button>
+  </nav>
+</header>
+
+<!-- ================= СФЕРА И ПЛОСКОСТЬ ================= -->
+<div class="app" id="appViz">
+  <div class="controls">
+    <div class="card">
+      <h2>Обучение</h2>
+      <div class="param-group">
+        <span class="label">Функция потерь</span>
+        <div class="chips mode-switch" id="modeChips"></div>
+      </div>
+      <p class="hint" id="modeHint"></p>
+      <div class="param-group" style="margin-top:12px">
+        <span class="label">Скорость обучения</span>
+        <select class="param-select" id="lr">
+          <option value="0.003">0.003</option>
+          <option value="0.01" selected>0.01</option>
+          <option value="0.03">0.03</option>
+        </select>
+      </div>
+      <div class="param-group" data-view="sphere">
+        <span class="label">Зазор m</span>
+        <select class="param-select" id="margin">
+          <option value="0.1">0.1</option>
+          <option value="0.2" selected>0.2</option>
+          <option value="0.4">0.4</option>
+        </select>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnRun">⏸ Пауза</button>
+        <button class="btn" id="btnStep">Шаг</button>
+        <button class="btn" id="btnReset" title="Начать обучение заново с другой инициализацией">↺ Заново</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Данные</h2>
+      <div class="chips" id="taxonomyChips"></div>
+      <p class="hint" id="dataSummary"></p>
+    </div>
+
+    <div class="card" data-view="sphere">
+      <h2>Сфера S²</h2>
+      <div class="param-group">
+        <span class="label">Уровни шапочек</span>
+        <div class="chips" id="sphereLevels"></div>
+      </div>
+      <p class="hint">
+        Код u = f(x)/‖f(x)‖ лежит на сфере. Для точки a positives — точки того же
+        узла дерева, negatives — точки классов-сиблингов; потеря — сумма
+        [d(a, p) − d(a, n) + m]₊ по всем узлам пути, d — угол.
+      </p>
+      <p class="hint">
+        Линия — шапочка узла: минимальная шапочка вокруг своих точек, доведённая
+        до середины ближайшей чужой. Пунктир — часть окружности на тыльной
+        стороне сферы. Красная шапочка — внутрь попала чужая точка, она не разделяет.
+      </p>
+      <button class="btn wide" id="btnCamera">⌖ Выбрать вид</button>
+      <p class="hint">Перетаскивание — вращение, колесо — масштаб.</p>
+    </div>
+
+    <div class="card" data-view="plane" hidden>
+      <h2>Плоскость</h2>
+      <div class="param-group">
+        <span class="label">Уровни границ</span>
+        <div class="chips" id="planeLevels"></div>
+      </div>
+      <p class="hint">
+        Код z = f(x) ∈ ℝ². У каждого внутреннего узла — линейный softmax по
+        детям; потеря — сумма −log p(верный ребёнок | узел) вдоль пути до листа.
+      </p>
+      <p class="hint">
+        Границы детей — прямые, их области — вложенные выпуклые многоугольники.
+        Клик по свободному месту ставит зонд: он показывает, куда ведёт код классификатор.
+      </p>
+    </div>
+
+  </div>
+
+  <div class="viz">
+    <div class="card stage">
+      <div class="plot-title">
+        <span id="stageTitle">Эмбеддинг на сфере</span>
+        <span class="badge" id="stageBadge">—</span>
+      </div>
+      <canvas id="sphereCanvas" class="stage-canvas scene" data-view="sphere"></canvas>
+      <canvas id="planeCanvas" class="stage-canvas plane" data-view="plane" hidden></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <div class="plot-title"><span>Потеря по уровням</span></div>
+        <canvas class="chart" id="lossChart"></canvas>
+      </div>
+      <div class="card">
+        <div class="plot-title"><span id="statsTitle">Разделимость шапочками</span></div>
+        <div id="stats"></div>
+      </div>
+      <div class="card">
+        <h2>Точка</h2>
+        <div class="inspector" id="inspector"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= ДАННЫЕ ================= -->
+<div class="app" id="appData" hidden>
+  <div class="controls">
+    <div class="card">
+      <h2>Данные</h2>
+      <div class="chips" id="taxonomyChipsData"></div>
+      <div class="param-group" style="margin-top:12px">
+        <span class="label">Точек на класс</span>
+        <div class="param-row">
+          <input type="range" id="perLeaf" min="10" max="100" step="10" value="40">
+          <input type="text" class="param-input" id="perLeafNum" value="40">
+        </div>
+      </div>
+      <div class="param-group">
+        <span class="label">Разброс σ</span>
+        <div class="param-row">
+          <input type="range" id="spread" min="0.1" max="0.8" step="0.05" value="0.4">
+          <input type="text" class="param-input" id="spreadNum" value="0.4">
+        </div>
+      </div>
+      <button class="btn wide" id="btnReseed">🔄 Новые центры классов</button>
+      <p class="hint">
+        Иерархия есть только в метках. Центры классов разбросаны по кубу
+        [−3, 3]³ безотносительно к дереву, точки класса — N(c, σ²I). Точка
+        ближе 2.5σ к точке чужого класса перебрасывается: такие пары не
+        разделить никаким кодом. Чтобы классы встали по дереву, их остаётся
+        только выучить.
+      </p>
+    </div>
+    <div class="card">
+      <h2>Иерархия классов</h2>
+      <div class="tree" id="tree"></div>
+    </div>
+  </div>
+
+  <div class="viz">
+    <div class="card stage">
+      <div class="plot-title">
+        <span>Признаки x ∈ ℝ³</span>
+        <span class="badge" id="dataBadge">—</span>
+      </div>
+      <canvas id="dataCanvas" class="stage-canvas scene"></canvas>
+      <div class="legend" id="legendData"></div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h2>Точка</h2>
+        <div class="inspector" id="dataPoint"></div>
+      </div>
+      <div class="card">
+        <h2>Идея</h2>
+        <p class="hint" style="margin-top:0">
+          В признаках классы не упорядочены: волк и бонобо могут оказаться
+          соседями, а тигр с леопардом — по разные стороны куба. Кодировщик 3 → 32 → 32 переносит дерево в код: три выхода на сфере (код нормируется до единичной длины), два на плоскости. На сфере
+          классы-сиблинги собираются в компактные группы внутри области родителя,
+          на плоскости детей каждого узла разделяют прямые.
+        </p>
+        <p class="hint">
+          Обе модели учатся одновременно — переключайтесь между вкладками, их
+          потери и показатели независимы. Перетаскивание вращает куб, колесо меняет масштаб.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./hierarchy/main.js"></script>
+</body>
+</html>

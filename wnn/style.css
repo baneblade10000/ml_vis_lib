@@ -1,0 +1,760 @@
+/* WNN Playground — самостоятельная страница в public/, встраивается в каталог
+   через iframe. Цвета своего не имеет: только токены из общего
+   public/tokens.css (iframe не наследует custom properties, поэтому страница
+   подключает файл сама). */
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: var(--nn-font);
+  font-size: 14px;
+  color: var(--nn-text);
+  background: var(--nn-bg-gradient) var(--nn-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ===== Шапка и вкладки ===== */
+
+.topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--nn-surface);
+  border-bottom: 1px solid var(--nn-border);
+}
+
+.topbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-height: 2rem;
+}
+.topbar-title h1 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--nn-text);
+}
+.topbar-title h1 span {
+  margin-left: 0.375rem;
+  font-weight: 500;
+  color: var(--nn-text-muted);
+}
+.topbar-title .subtitle {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--nn-text-muted);
+}
+@media (max-width: 1100px) {
+  .topbar-title .subtitle { display: none; }
+}
+/* #embedded: страницу открывает каталог, и шапка с вкладками живёт у него. */
+.embedded .topbar { display: none; }
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tab {
+  height: 2rem;
+  padding: 0 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--nn-radius-full);
+  background: transparent;
+  color: var(--nn-text-secondary);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--nn-transition),
+    border-color var(--nn-transition),
+    color var(--nn-transition);
+}
+.tab:hover {
+  background: var(--nn-surface-muted);
+  border-color: var(--nn-border);
+  color: var(--nn-text);
+}
+.tab.active {
+  background: var(--nn-accent-soft);
+  color: var(--nn-accent);
+}
+
+/* ===== Сетка страницы ===== */
+
+/* На всю ширину, без max-width и центрирования: пустые полосы по бокам не нужны. */
+.app {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  align-items: start;
+}
+.app.data-app { grid-template-columns: 1fr; }
+@media (max-width: 1200px) { .app { grid-template-columns: 1fr; } }
+
+.card {
+  background: var(--nn-surface);
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-lg);
+  box-shadow: var(--nn-shadow-sm);
+  padding: 16px;
+}
+.card h2 {
+  margin: 0 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nn-text-muted);
+}
+
+.hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nn-text-muted);
+}
+.rule {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--nn-border);
+}
+.muted { color: var(--nn-text-muted); }
+
+/* Правая колонка вкладки визуализации: сцена, плоскости, панель расстояний.
+   Границы «три столбика» совпадают с границей двухколоночной .app. */
+.viz-main {
+  min-width: 0;
+  /* Сторона квадрата сцены: main.js подгоняет её под высоту левого столбика. */
+  --side: 560px;
+}
+.viz-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Сцена — квадрат по высоте левого столбика, проекции — столбиком справа, той же
+   высоты (карточка = холст + заголовок 18px + отступ 8px + поля 26px, зазоры
+   2 × 12px: итого 3 колонки + 102px), панель
+   выходов — третьим, правым столбиком. */
+@media (min-width: 1201px) {
+  .viz-grid {
+    display: grid;
+    grid-template-columns: var(--side) calc((var(--side) - 102px) / 3) minmax(0, 1fr);
+    grid-template-rows: var(--side);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .scene-card { aspect-ratio: 1; }
+  .viz-grid .planes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    align-content: start;
+    height: 100%;
+  }
+  .viz-grid .plane-title {
+    height: 18px;
+    line-height: 18px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* Длинный список выходов (10 классов) прокручивается внутри столбика. */
+  .dist-card { height: 100%; min-height: 0; overflow-y: auto; }
+}
+
+/* ===== Параметры ===== */
+
+.param-group { margin-bottom: 18px; }
+.param-group .label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--nn-text-secondary);
+}
+.param-row { display: flex; align-items: center; gap: 10px; }
+.param-row input[type=range] { flex: 1; }
+
+input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  margin: 0;
+  border-radius: var(--nn-radius-full);
+  background: linear-gradient(
+    to right,
+    var(--nn-accent) 0%,
+    var(--nn-accent) var(--range-progress, 0%),
+    var(--nn-border) var(--range-progress, 0%),
+    var(--nn-border) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--nn-surface);
+  border: 2px solid var(--nn-accent);
+  box-shadow: 0 1px 4px var(--nn-accent-glow);
+  cursor: pointer;
+  transition:
+    transform 0.1s ease,
+    box-shadow var(--nn-transition);
+}
+input[type=range]::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 2px 8px var(--nn-accent-glow);
+}
+input[type=range]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--nn-surface);
+  border: 2px solid var(--nn-accent);
+  box-shadow: 0 1px 4px var(--nn-accent-glow);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-track {
+  height: 5px;
+  border-radius: var(--nn-radius-full);
+  background: var(--nn-border);
+}
+input[type=range]:focus-visible {
+  box-shadow: var(--nn-shadow-glow);
+}
+
+.param-input {
+  width: 64px;
+  padding: 4px 6px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface);
+  color: var(--nn-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition:
+    border-color var(--nn-transition),
+    box-shadow var(--nn-transition);
+}
+.param-input:focus {
+  outline: none;
+  border-color: var(--nn-accent);
+  box-shadow: var(--nn-shadow-glow);
+}
+.param-input.invalid {
+  border-color: var(--nn-crimson);
+  background: var(--nn-crimson-faint);
+}
+
+/* Три координаты в строке: мат. ожидание и дисперсия по осям x₁ x₂ x₃. */
+.coord-row {
+  display: grid;
+  grid-template-columns: 64px repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.coord-row .coord-label {
+  align-self: center;
+  font-size: 11px;
+  color: var(--nn-text-muted);
+}
+
+/* Блок параметров одного класса: цветная плашка с полосой класса. */
+.class-block {
+  border: 1px solid var(--nn-border);
+  border-left: 3px solid var(--cls, var(--nn-accent));
+  border-radius: var(--nn-radius-md);
+  background: var(--nn-surface-muted);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.class-block .class-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--nn-text-secondary);
+}
+.class-block .class-head i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cls, var(--nn-accent));
+}
+.class-block .param-group { margin-bottom: 8px; }
+.class-block .param-group:last-child { margin-bottom: 0; }
+
+#classParams {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 4px;
+  margin-bottom: 12px;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-full);
+  background: var(--nn-surface-muted);
+  color: var(--nn-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background var(--nn-transition),
+    border-color var(--nn-transition),
+    color var(--nn-transition);
+}
+.chip:hover {
+  background: var(--nn-border);
+  border-color: var(--nn-border-strong);
+  color: var(--nn-text);
+}
+.chip.active {
+  background: var(--nn-accent-soft);
+  border-color: transparent;
+  color: var(--nn-accent);
+}
+
+/* ===== Кнопки ===== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-md);
+  background: var(--nn-surface-muted);
+  color: var(--nn-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--nn-transition),
+    border-color var(--nn-transition),
+    box-shadow var(--nn-transition),
+    transform 0.1s ease;
+}
+.btn:hover { background: var(--nn-border); color: var(--nn-text); }
+.btn:active { transform: scale(0.97); }
+.btn.primary {
+  color: var(--nn-on-accent);
+  background: var(--nn-accent);
+  border-color: var(--nn-accent);
+  box-shadow: 0 2px 8px var(--nn-accent-glow);
+}
+.btn.primary:hover {
+  background: var(--nn-accent-hover);
+  border-color: var(--nn-accent-hover);
+  box-shadow: 0 4px 14px var(--nn-accent-glow);
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ===== Сцена и плоскости ===== */
+
+.scene-card { padding: 12px; }
+@media (min-width: 1201px) {
+  .scene-card { aspect-ratio: 1; }
+}
+#scene3d {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-md);
+  background: var(--nn-surface);
+  cursor: grab;
+  touch-action: none;
+}
+#scene3d.dragging { cursor: grabbing; }
+
+.planes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+.plane-card { padding: 12px; }
+.plane-card .plane-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--nn-text-secondary);
+}
+.plane-card .plane-title code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--nn-accent-soft);
+  color: var(--nn-accent);
+}
+.plane-card canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-md);
+  background: var(--nn-surface);
+}
+
+/* ===== Панель расстояний ===== */
+
+.dist-card .tensor-head {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--nn-text-secondary);
+  margin-bottom: 6px;
+}
+.dist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 14px;
+}
+.dist-table th,
+.dist-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--nn-border);
+  text-align: center;
+}
+.dist-table thead th {
+  background: var(--nn-surface-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--nn-text-secondary);
+}
+.dist-table tbody th { background: var(--nn-surface-muted); font-weight: 500; }
+.dist-table td b.win { font-weight: 700; }
+
+.dist-vector {
+  display: flex;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.prediction {
+  width: 100%;
+  justify-content: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--nn-radius-full);
+  background: var(--nn-accent-soft);
+  color: var(--nn-accent);
+  font-weight: 700;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.dist-card .hint { margin-top: 10px; }
+
+/* Выходы одним вертикальным списком: блок окна, под ним следующий. */
+.out-block { margin-bottom: 12px; }
+.out-block:last-of-type { margin-bottom: 0; }
+.out-head {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nn-text-secondary);
+}
+.out-head code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--nn-accent-soft);
+  color: var(--nn-accent);
+}
+.out-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--nn-border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.out-row:last-child { border-bottom: 0; }
+.out-row u { font-weight: 700; }
+
+/* ===== Таблицы ===== */
+
+.data-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.data-header h2 { margin: 0; }
+.data-filters {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--nn-text-muted);
+}
+.data-filters select,
+.data-filters input {
+  margin-left: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface-muted);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--nn-text);
+}
+.data-filters select {
+  appearance: none;
+  padding-right: 22px;
+  cursor: pointer;
+  background: var(--nn-surface-muted)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E")
+    no-repeat right 6px center;
+}
+.data-count { font-variant-numeric: tabular-nums; color: var(--nn-text-muted); }
+.data-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.table-wrap {
+  max-height: 70vh;
+  overflow: auto;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-md);
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nn-text-muted);
+  background: var(--nn-surface-muted);
+  border-bottom: 1px solid var(--nn-border);
+}
+.data-table tbody td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--nn-border);
+}
+.data-table tbody tr { transition: background var(--nn-transition); }
+.data-table tbody tr:hover { background: var(--nn-surface-muted); }
+.data-table .muted { color: var(--nn-text-muted); }
+.data-table tr.target-row td {
+  background: color-mix(in srgb, var(--nn-text) 6%, var(--nn-surface));
+  border-bottom: 2px solid var(--nn-text);
+}
+
+/* Класс в таблице — цветная точка с номером. */
+.class-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.class-tag i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cls, var(--nn-accent));
+}
+
+/* ===== Редактор данных ===== */
+/* Немного колонок — таблица не растягивается на всю ширину карточки. */
+.edit-table { width: auto; }
+.edit-table td { padding: 3px 6px; }
+/* Ячейки не растягиваются на всю широкую колонку. */
+.edit-table input.cell-input {
+  width: 100%;
+  max-width: 110px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--nn-radius-sm);
+  background: transparent;
+  color: var(--nn-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition:
+    border-color var(--nn-transition),
+    background var(--nn-transition),
+    box-shadow var(--nn-transition);
+}
+.edit-table input.cell-input:hover {
+  border-color: var(--nn-border);
+  background: var(--nn-surface-muted);
+}
+.edit-table input.cell-input:focus {
+  outline: none;
+  border-color: var(--nn-accent);
+  background: var(--nn-surface);
+  box-shadow: var(--nn-shadow-glow);
+}
+.edit-table input.cell-input.invalid {
+  border-color: var(--nn-crimson);
+  background: var(--nn-crimson-faint);
+}
+.edit-table .row-del {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface);
+  color: var(--nn-text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--nn-transition),
+    border-color var(--nn-transition),
+    color var(--nn-transition);
+}
+.edit-table .row-del:hover {
+  background: var(--nn-crimson-faint);
+  border-color: var(--nn-crimson-strong);
+  color: var(--nn-crimson);
+}
+.edit-table tr.row-flash { animation: rowFlash 0.6s ease; }
+@keyframes rowFlash {
+  0% { background: var(--nn-accent-soft); }
+  100% { background: transparent; }
+}
+
+.edit-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--nn-text-muted);
+}
+
+/* ===== Боковая панель статистики ===== */
+
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--nn-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.drawer-overlay.open { opacity: 1; pointer-events: auto; }
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: min(620px, 92vw);
+  background: var(--nn-surface);
+  box-shadow: var(--nn-shadow-md);
+  border-radius: var(--nn-radius-lg) 0 0 var(--nn-radius-lg);
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.drawer.open { transform: translateX(0); }
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--nn-border);
+}
+.drawer-header h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.drawer-header .badge {
+  padding: 3px 9px;
+  border-radius: var(--nn-radius-full);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--nn-text-secondary);
+  background: var(--nn-surface-muted);
+}
+.drawer-header .spacer { flex: 1; }
+.drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--nn-border);
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface-muted);
+  color: var(--nn-text-secondary);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--nn-transition),
+    border-color var(--nn-transition),
+    color var(--nn-transition);
+}
+.drawer-close:hover {
+  background: var(--nn-accent-soft);
+  border-color: var(--nn-accent);
+  color: var(--nn-accent);
+}
+
+.drawer-nav {
+  padding: 10px 18px;
+  font-size: 12px;
+  color: var(--nn-text-muted);
+  border-bottom: 1px solid var(--nn-border);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  background: var(--nn-surface-muted);
+}
+.drawer-body .card { box-shadow: none; }
+.data-table .bad { color: var(--nn-crimson); }

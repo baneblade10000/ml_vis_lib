@@ -1,0 +1,17 @@
+{
+  "name": "autoencoder",
+  "type": "module",
+  "description": "Autoencoder and VAE on planar distributions (Rust CPU) for the ml_vis_lib playground page",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "autoencoder_bg.wasm",
+    "autoencoder.js",
+    "autoencoder.d.ts"
+  ],
+  "main": "autoencoder.js",
+  "types": "autoencoder.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

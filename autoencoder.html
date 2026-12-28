@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Автоэнкодеры и VAE</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./autoencoder/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Автоэнкодеры и VAE</h1>
+    <span class="subtitle">p(x), z, q(z|x), N(0, I)</span>
+  </div>
+  <!-- Слои выбранной модели строит main.js -->
+  <div class="topbar-tools" id="layerTools"></div>
+</header>
+
+<!-- Каркас одного рабочего места: части выбранной модели строит main.js -->
+<div class="app" id="app">
+  <div class="controls">
+    <div class="card">
+      <h2>Модель</h2>
+      <div class="chips model-switch" id="modelChips"></div>
+      <div id="modelControls"></div>
+    </div>
+
+    <div class="card">
+      <h2>Данные</h2>
+      <div class="param-group">
+        <span class="label">Форма распределения p(x)</span>
+        <div class="chips" id="shapeChips"></div>
+      </div>
+      <div class="param-group">
+        <span class="label">Число точек</span>
+        <div class="param-row">
+          <input type="range" id="nPoints" min="200" max="2000" step="100" value="800">
+          <input type="text" class="param-input" id="nPointsNum" value="800">
+        </div>
+      </div>
+      <button class="btn wide" id="btnRegen">🔄 Новая выборка</button>
+      <hr>
+      <div id="dataSamples"></div>
+    </div>
+  </div>
+
+  <div id="modelPlots"></div>
+</div>
+
+<script type="module" src="./autoencoder/main.js"></script>
+</body>
+</html>

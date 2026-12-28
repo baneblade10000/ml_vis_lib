@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windowed nearest neighbour — классификация с помощью WNN</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка с вкладками живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./wnn/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Windowed nearest neighbour <span>WNN</span></h1>
+    <span class="subtitle">Классификация с помощью WNN · интерактивная визуализация</span>
+  </div>
+
+  <nav class="tabs" aria-label="Рабочая область">
+    <button class="tab" data-tab="data">Данные</button>
+    <button class="tab active" data-tab="viz">Визуализация</button>
+  </nav>
+</header>
+
+
+<!-- ================= ВИЗУАЛИЗАЦИЯ ================= -->
+<div class="app" id="tabViz">
+
+  <div class="card">
+    <h2>Классы</h2>
+
+    <div class="param-group">
+      <span class="label">Количество классов</span>
+      <div class="param-row">
+        <input id="nClasses" type="range" min="2" max="10" step="1" value="3">
+        <input id="nClassesNum" type="number" inputmode="numeric" class="param-input" min="2" max="10" step="1" value="3">
+      </div>
+    </div>
+
+    <div id="classParams"></div>
+
+    <button class="btn" id="btnRegen" style="width:100%;justify-content:center">
+      Пересоздать
+    </button>
+
+    <hr class="rule">
+
+    <h2>Точка для классификации</h2>
+    <button class="btn primary" id="btnRandomPoint" style="width:100%;justify-content:center">
+      Случайная точка
+    </button>
+    <div class="coord-row" style="margin-top:10px">
+      <span class="coord-label">x₁ x₂ x₃</span>
+      <input type="text" inputmode="decimal" class="param-input" id="px1" style="width:100%">
+      <input type="text" inputmode="decimal" class="param-input" id="px2" style="width:100%">
+      <input type="text" inputmode="decimal" class="param-input" id="px3" style="width:100%">
+    </div>
+    <button class="btn" id="btnPointFromCoords" style="width:100%;justify-content:center">
+      Задать координатами
+    </button>
+
+    <hr class="rule">
+
+    <h2>Проекции («окна»)</h2>
+    <div class="chips" id="maskChips">
+      <button class="chip active" data-mask="0">(1, 1, 0)</button>
+      <button class="chip active" data-mask="1">(0, 1, 1)</button>
+      <button class="chip active" data-mask="2">(1, 0, 1)</button>
+    </div>
+    <button class="btn" id="btnIsolate" style="width:100%;justify-content:center;margin-top:10px">
+      Скрыть все точки, кроме ближайших
+    </button>
+
+    <hr class="rule">
+
+    <h2>Вид пространства</h2>
+    <button class="btn" id="btnResetCam" style="width:100%;justify-content:center">
+      ⌂ Сбросить камеру
+    </button>
+    <p class="hint" style="margin:10px 0 0">
+      Колесо мыши — приближение, перетаскивание — вращение.
+    </p>
+  </div>
+
+  <div class="viz-main">
+    <div class="viz-grid">
+    <div class="card scene-card">
+      <canvas id="scene3d"></canvas>
+    </div>
+
+    <div class="planes" id="planes"></div>
+
+    <div class="card dist-card">
+      <h2>Выходы сетей и предсказание</h2>
+      <div class="dist-vector" id="distVector"></div>
+      <div id="tensorBox"></div>
+    </div>
+    </div>
+  </div>
+
+</div>
+
+
+<!-- ================= ДАННЫЕ (просмотр) ================= -->
+<div id="tabData" class="app data-app" style="display:none">
+  <div class="card">
+    <div class="data-header">
+      <h2>Обучающая выборка</h2>
+      <div class="data-filters">
+        <label>Класс:
+          <select id="filterClass">
+            <option value="all">все</option>
+          </select>
+        </label>
+        <label>Поиск: <input type="text" id="searchX" placeholder="x1 или x2"></label>
+      </div>
+      <div class="data-actions">
+        <button class="btn" id="btnAddRow">+ Добавить строку</button>
+        <button class="btn" id="btnClearRows">Удалить все строки</button>
+        <button class="btn" id="btnResetData">↺ Сбросить</button>
+        <button class="btn" id="btnOpenStats">Описательная статистика</button>
+        <label class="btn">Импорт CSV <input type="file" id="csvInput" accept=".csv,.txt" hidden></label>
+        <button class="btn" id="btnExportData">⬇ CSV</button>
+      </div>
+      <span class="data-count" id="dataCount"></span>
+    </div>
+    <p class="edit-note" id="targetInfo"></p>
+    <div class="table-wrap">
+      <table class="data-table edit-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Класс</th>
+            <th>x₁</th>
+            <th>x₂</th>
+            <th>x₃</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="dataBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ================= БОКОВАЯ ПАНЕЛЬ: ОПИСАТЕЛЬНАЯ СТАТИСТИКА ================= -->
+<div class="drawer-overlay" id="statsOverlay"></div>
+<aside class="drawer" id="statsDrawer" aria-hidden="true">
+  <div class="drawer-header">
+    <h3>Описательная статистика</h3>
+    <span class="badge" id="statsBadge">0 точек</span>
+    <span class="spacer"></span>
+    <button class="drawer-close" id="statsClose" title="Закрыть">✕</button>
+  </div>
+  <div class="drawer-nav">
+    <span id="statsBalance" style="font-size:12px"></span>
+  </div>
+  <div class="drawer-body">
+    <div class="card" style="padding:12px">
+      <div style="overflow-x:auto">
+        <table class="data-table" style="font-size:12px">
+          <thead>
+            <tr>
+              <th>Признак</th>
+              <th>Валидных</th>
+              <th>Пустых</th>
+              <th>Среднее</th>
+              <th>Std</th>
+              <th>Мин</th>
+              <th>Медиана</th>
+              <th>Макс</th>
+            </tr>
+          </thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:12px">
+      Изменения данных сразу видны на 3D-сцене и в плоскостях проекций: сети WNN
+      строятся по текущей таблице.
+    </p>
+  </div>
+</aside>
+
+<script type="module" src="./wnn/main.js"></script>
+</body>
+</html>
