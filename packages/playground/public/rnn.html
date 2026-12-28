@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Рекуррентные сети: числа и блоки — интерактивный плейграунд</title>
+<script>
+// #embedded: страницу открывает каталог, и шапка живёт у него.
+if (location.hash === '#embedded') document.documentElement.classList.add('embedded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./rnn/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1 data-i18n="title">Рекуррентные сети: числа и блоки</h1>
+  <span class="subtitle" data-i18n="subtitle">RNN · LSTM · GRU · BPTT</span>
+  <span class="spacer"></span>
+  <div class="lang-switch" id="langSwitch">
+    <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+    <button type="button" class="lang-btn" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="app">
+  <!-- ================= УПРАВЛЕНИЕ ================= -->
+  <aside class="sidebar">
+    <section class="box">
+      <h2 data-i18n="experiments">Опыты</h2>
+      <div class="preset-grid" id="presetList"></div>
+    </section>
+
+    <section class="box">
+      <h2 data-i18n="cell">Ячейка</h2>
+      <div class="seg" id="cellChips"></div>
+      <h2 data-i18n="task">Задача</h2>
+      <div class="seg seg-wrap" id="taskChips"></div>
+      <p class="hint" id="taskDesc"></p>
+    </section>
+
+    <section class="box">
+      <h2 data-i18n="params">Параметры</h2>
+      <div class="params" id="params"></div>
+    </section>
+
+    <section class="box">
+      <h2 data-i18n="display">Отображение</h2>
+      <div class="checks" id="displayChecks"></div>
+    </section>
+
+    <section class="box">
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="btnRun" data-i18n="run">Пуск</button>
+        <button type="button" class="btn" id="btnStep" data-i18n="step">Шаг</button>
+        <button type="button" class="btn" id="btnReset" data-i18n="reset">Сброс</button>
+      </div>
+      <div class="params" id="runParams"></div>
+    </section>
+  </aside>
+
+  <!-- ================= СЦЕНА ================= -->
+  <main class="stage">
+    <div class="status-strip" id="statusStrip">
+      <span class="status-badge" id="badgeStep">—</span>
+      <span class="status-badge" id="badgeLoss">—</span>
+      <span class="status-badge" id="badgeAcc">—</span>
+      <span class="status-badge" id="badgeNorm">—</span>
+      <span class="status-badge" id="badgeHorizon">—</span>
+      <span class="status-badge" id="badgeVanish">—</span>
+      <span class="status-badge badge-cell" id="badgeCell">LSTM</span>
+      <span class="spacer"></span>
+      <span class="status-badge" id="badgeMode">—</span>
+    </div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="cvMain"></canvas>
+      <div class="ctx-menu" id="ctxMenu" hidden></div>
+    </div>
+
+    <div class="stage-foot">
+      <span class="foot-hint" data-i18n="hintRightClick">Правая кнопка — меню видов и объяснений</span>
+      <span class="spacer"></span>
+      <span class="foot-keys">Space — пуск · 1…7 — вид · F — объяснение · ЛКМ по таблице — выбрать шаг</span>
+    </div>
+  </main>
+
+  <!-- ================= ЧИСЛА И ОБЪЯСНЕНИЯ ================= -->
+  <aside class="inspector">
+    <div class="insp-head">
+      <span class="insp-title" id="inspTitle" data-i18n="inspector">Числа</span>
+      <span class="badge" id="inspBadge">—</span>
+    </div>
+    <div class="insp-body" id="inspectorBody"></div>
+  </aside>
+</div>
+
+<script type="module" src="./rnn/main.js"></script>
+</body>
+</html>

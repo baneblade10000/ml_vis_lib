@@ -148,6 +148,7 @@ export const catalogKnowledgeTree: CatalogTreeNode = {
         {
           id: "nlp-rnn",
           label: { ru: "Нейросети для последовательностей", en: "Neural networks for sequences" },
+          vizIds: ["rnn-playground"],
         },
         {
           id: "nlp-attention",

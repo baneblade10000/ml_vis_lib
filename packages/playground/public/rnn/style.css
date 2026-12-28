@@ -1,0 +1,283 @@
+/* ============================================================
+   style.css — «числа и блоки»: плоская раскладка без лишних рамок
+   ============================================================
+   Слева — управление, по центру — числовые таблицы, справа — числа и
+   объяснения. Разделы отделяются тонкой линией, а не рамками: кружки и
+   квадраты выделений только мешали читать числа. Ни одного собственного
+   цвета: только --nn-* и --scale-* из tokens.css. */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--nn-font);
+  color: var(--nn-text);
+  background: var(--nn-bg-gradient);
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.embedded .topbar { display: none; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 14px;
+  background: var(--nn-surface-glass);
+  border-bottom: 1px solid var(--nn-border);
+}
+.topbar h1 { margin: 0; font-size: 13px; font-weight: 700; }
+.subtitle { color: var(--nn-text-muted); font-size: 11px; }
+.spacer { flex: 1; }
+
+.lang-switch { display: flex; gap: 2px; }
+.lang-btn {
+  border: 0; background: transparent; color: var(--nn-text-muted);
+  font: 600 10px var(--nn-font); padding: 3px 7px; cursor: pointer;
+  border-bottom: 1.5px solid transparent;
+}
+.lang-btn:hover { color: var(--nn-text); }
+.lang-btn.active { color: var(--nn-accent); border-bottom-color: var(--nn-accent); }
+
+.app {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr) 320px;
+  gap: 18px;
+  padding: 10px 16px 12px;
+  height: calc(100dvh - 32px);
+}
+.embedded .app { height: 100dvh; }
+
+/* ---------- Боковая панель ---------- */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+  border-right: 1px solid var(--nn-border);
+}
+.box { padding-bottom: 10px; border-bottom: 1px solid var(--nn-border); }
+.box:last-child { border-bottom: 0; }
+.box h2 {
+  margin: 0 0 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nn-text-muted);
+}
+.box h2 + h2 { margin-top: 12px; }
+.hint { margin: 5px 0 0; color: var(--nn-text-secondary); font-size: 10px; line-height: 1.5; }
+
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.preset-btn {
+  border: 0;
+  background: transparent;
+  color: var(--nn-text-secondary);
+  padding: 2px 0;
+  font: 500 10px var(--nn-font);
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.25;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+.preset-btn:hover { color: var(--nn-text); }
+.preset-btn.active { color: var(--nn-accent); border-left-color: var(--nn-accent); font-weight: 700; }
+
+.seg { display: flex; gap: 10px; flex-wrap: wrap; }
+.seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--nn-text-secondary);
+  padding: 1px 0;
+  font: 600 10.5px var(--nn-font);
+  cursor: pointer;
+  border-bottom: 1.5px solid transparent;
+}
+.seg-btn:hover { color: var(--nn-text); }
+.seg-btn.active { color: var(--nn-accent); border-bottom-color: var(--nn-accent); }
+
+.params { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; }
+.param { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.param label { font-size: 9px; color: var(--nn-text-muted); display: flex; justify-content: space-between; gap: 4px; }
+.param label b { color: var(--nn-text-secondary); font-variant-numeric: tabular-nums; font-weight: 700; }
+.param input[type="range"] { width: 100%; height: 12px; accent-color: var(--nn-accent); margin: 0; }
+.param select, .param input[type="number"] {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--nn-border-strong);
+  background: transparent;
+  color: var(--nn-text);
+  padding: 2px 0;
+  font: 600 10px var(--nn-font);
+  font-variant-numeric: tabular-nums;
+}
+.btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.btn {
+  border: 0;
+  background: transparent;
+  color: var(--nn-text-secondary);
+  padding: 2px 0;
+  font: 600 11px var(--nn-font);
+  cursor: pointer;
+  border-bottom: 1.5px solid transparent;
+}
+.btn:hover { color: var(--nn-text); }
+.btn.primary { color: var(--nn-accent); }
+.btn.primary:hover { color: var(--nn-accent-hover); }
+.checks { display: flex; flex-direction: column; gap: 4px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--nn-text-secondary); cursor: pointer; }
+.check input { accent-color: var(--nn-accent); margin: 0; }
+
+/* ---------- Сцена ---------- */
+.stage { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.status-strip {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--nn-border);
+  color: var(--nn-text-secondary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.status-badge { display: inline-flex; align-items: baseline; gap: 4px; }
+.status-badge b { color: var(--nn-text); font-weight: 700; }
+.status-badge.warn b { color: var(--nn-crimson); }
+.status-badge.good b { color: var(--nn-green); }
+.badge-cell { color: var(--nn-accent); font-weight: 700; }
+
+.canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--nn-surface);
+  border-radius: var(--nn-radius-sm);
+  overflow: hidden;
+}
+.canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+.stage-foot {
+  display: flex; align-items: center; gap: 10px;
+  padding-top: 5px;
+  border-top: 1px solid var(--nn-border);
+  color: var(--nn-text-muted);
+  font-size: 10px;
+}
+.foot-hint { color: var(--nn-text-secondary); font-weight: 600; }
+
+/* ---------- Меню правой кнопки ---------- */
+.ctx-menu {
+  position: absolute;
+  z-index: 30;
+  min-width: 250px;
+  max-height: 88%;
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--nn-surface);
+  border: 1px solid var(--nn-border-strong);
+  border-radius: var(--nn-radius-md);
+  box-shadow: var(--nn-shadow-lg);
+}
+.ctx-group {
+  padding: 5px 12px 3px;
+  font: 700 9px var(--nn-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nn-text-muted);
+}
+.ctx-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%;
+  padding: 3px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--nn-text);
+  font: 500 11px var(--nn-font);
+  cursor: pointer;
+  text-align: left;
+}
+.ctx-item:hover { background: var(--nn-accent-soft); }
+.ctx-item.active { color: var(--nn-accent-hover); font-weight: 700; }
+.ctx-sep { height: 1px; margin: 5px 10px; background: var(--nn-border); }
+
+/* ---------- Инспектор чисел и объяснений ---------- */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--nn-border);
+  padding-left: 16px;
+}
+.insp-head {
+  display: flex; align-items: baseline; gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--nn-border);
+}
+.insp-title { font: 700 9.5px var(--nn-font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--nn-text-muted); }
+.insp-badge { color: var(--nn-text-secondary); font: 600 10px var(--nn-font); font-variant-numeric: tabular-nums; }
+.insp-body { flex: 1; overflow-y: auto; padding-top: 8px; }
+
+.insp-section { margin-bottom: 12px; }
+.insp-section h3 {
+  margin: 0 0 4px;
+  font: 700 9.5px var(--nn-font);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nn-text-muted);
+}
+.num-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--nn-border); border: 1px solid var(--nn-border); }
+.num-cell {
+  background: var(--nn-surface);
+  padding: 2px 4px;
+  font: 600 9.5px var(--nn-font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--nn-text);
+}
+.num-cell span { display: block; color: var(--nn-text-muted); font-weight: 500; font-size: 8px; text-align: left; }
+
+.kv { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--nn-border); font-size: 10px; }
+.kv span { color: var(--nn-text-secondary); }
+.kv b { color: var(--nn-text); font-variant-numeric: tabular-nums; }
+
+.prob-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 10px; border-bottom: 1px solid var(--nn-border); }
+.prob-name { color: var(--nn-text); font-weight: 600; }
+.prob-val { color: var(--nn-text-secondary); font-variant-numeric: tabular-nums; }
+
+.expl { font-size: 11px; line-height: 1.6; color: var(--nn-text); }
+.expl .formula {
+  display: block;
+  margin: 7px 0;
+  padding: 6px 9px;
+  background: var(--nn-surface-muted);
+  border-left: 2px solid var(--nn-accent);
+  border-radius: var(--nn-radius-sm);
+  font-family: "Cambria Math", "Times New Roman", serif;
+  font-size: 12px;
+  color: var(--nn-text);
+  white-space: pre-wrap;
+}
+.expl h4 { margin: 0 0 4px; font-size: 11px; }
+.expl-list { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--nn-border); }
+.expl-btn {
+  border: 0;
+  background: transparent;
+  color: var(--nn-text-secondary);
+  padding: 1px 0;
+  font: 500 10px var(--nn-font);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+}
+.expl-btn:hover { color: var(--nn-text); border-bottom-color: var(--nn-border-strong); }
+.expl-btn.active { color: var(--nn-accent); font-weight: 700; border-bottom-color: var(--nn-accent); }
+.plain { margin: 0; font-size: 10.5px; line-height: 1.55; color: var(--nn-text); }
+
+@media (max-width: 1240px) {
+  .app { grid-template-columns: 216px minmax(0, 1fr) 280px; gap: 14px; }
+}

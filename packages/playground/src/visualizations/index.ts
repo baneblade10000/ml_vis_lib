@@ -23,6 +23,7 @@ export type VisualizationId =
   | "approx-playground"
   | "autoencoder-playground"
   | "gradient-playground"
+  | "rnn-playground"
   | "signal-lab";
 
 interface VisualizationBase {
@@ -263,6 +264,22 @@ export const visualizations: VisualizationEntry[] = [
     embeddedPage: {
       src: "gradient.html#embedded",
       title: "Gradient descent",
+    },
+  },
+  {
+    id: "rnn-playground",
+    path: "/viz/rnn-playground",
+    titleKey: "vizRnnPlaygroundTitle",
+    descriptionKey: "vizRnnPlaygroundDescription",
+    // #embedded: шапка живёт у каталога, у страницы своих вкладок нет —
+    // виды и объяснения открывает меню правой кнопки.
+    embeddedPage: {
+      src: "rnn.html#embedded",
+      title: "Recurrent networks",
+      actions: [
+        { id: "import", labelKey: "rnnActionOpen" },
+        { id: "export", labelKey: "rnnActionSave" },
+      ],
     },
   },
   {

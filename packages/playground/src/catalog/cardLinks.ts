@@ -13,6 +13,7 @@ import { theoryNodeKey } from "./search";
  */
 export const CARD_LINKS: readonly CardLink[] = [
   { from: "neural-network", to: "approx-playground" },
+  { from: "neural-network", to: "rnn-playground" },
   { from: "transformer", to: "transformer-constructor" },
   { from: theoryNodeKey("dlbook-ch4-numerical"), to: "gradient-playground" },
 ];
