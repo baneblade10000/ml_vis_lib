@@ -116,7 +116,8 @@ function drawPanelTable(ctx, panel, opts) {
   }
   if (panel.rowLabels) {
     for (let r = 0; r < panel.rows; r++) {
-      text(ctx, String(panel.rowLabels[r]), panel.x + CELL.labelW - 6, gridY + (r + 0.5) * cellH, rgbCss(C.textMuted), 9, "500", "right");
+      // Подпись строки стоит вплотную к первому столбцу, а не у края панели.
+      text(ctx, String(panel.rowLabels[r]), gridX - 6, gridY + (r + 0.5) * cellH, rgbCss(C.textMuted), 9, "500", "right");
     }
   }
 
@@ -168,6 +169,45 @@ function drawPanelHeader(ctx, panel, M) {
   }
 }
 
+/**
+ * Плотный ряд: когда точек больше, чем пикселей, рисуется огибающая
+ * (минимум и максимум в каждом пиксельном столбце). Иначе линия из тысяч
+ * точек сливается в белую полосу.
+ */
+function drawSeries(ctx, values, color, width, x0, x1, yOf) {
+  if (!values.length) return;
+  const span = Math.max(1, Math.round(x1 - x0));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = "round";
+  if (values.length <= span) {
+    ctx.beginPath();
+    values.forEach((v, i) => {
+      const x = x0 + (i / Math.max(1, values.length - 1)) * (x1 - x0);
+      const y = yOf(v);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    return;
+  }
+  const min = new Float64Array(span).fill(Infinity);
+  const max = new Float64Array(span).fill(-Infinity);
+  values.forEach((v, i) => {
+    const col = Math.min(span - 1, Math.max(0, Math.floor((i / Math.max(1, values.length - 1)) * span)));
+    const y = yOf(v);
+    if (y < min[col]) min[col] = y;
+    if (y > max[col]) max[col] = y;
+  });
+  ctx.beginPath();
+  for (let c = 0; c < span; c++) {
+    if (!Number.isFinite(min[c])) continue;
+    ctx.moveTo(x0 + c + 0.5, min[c]);
+    ctx.lineTo(x0 + c + 0.5, max[c]);
+  }
+  ctx.stroke();
+}
+
 /** Кривая влияния первого символа. Масштаб — по самим данным. */
 function drawInfluenceCurve(ctx, panel, last, M) {
   const C = tokens();
@@ -181,21 +221,13 @@ function drawInfluenceCurve(ctx, panel, last, M) {
   const span = Math.max(1e-6, hi - lo);
   const yOf = (v) => y0 + h - ((v - lo) / span) * h;
   ctx.strokeStyle = rgba(C.border, 1);
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x0, y0);
   ctx.lineTo(x0, y0 + h);
   ctx.lineTo(x0 + w, y0 + h);
   ctx.stroke();
-  ctx.strokeStyle = rgba(C.accent, 0.95);
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  values.forEach((v, i) => {
-    const x = x0 + (i / Math.max(1, values.length - 1)) * w;
-    const y = yOf(v);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
+  drawSeries(ctx, values, rgba(C.accent, 0.95), 1.8, x0, x0 + w, yOf);
   for (let i = 0; i < values.length; i++) {
     const x = x0 + (i / Math.max(1, values.length - 1)) * w;
     ctx.fillStyle = rgba(C.accent, 0.8);
@@ -207,69 +239,57 @@ function drawInfluenceCurve(ctx, panel, last, M) {
   text(ctx, lo.toFixed(3), x0 + w, y0 + h - 4, rgbCss(C.textMuted), 9, "500", "right");
 }
 
-/** Кривые обучения: потеря (сглаженная), точность, норма градиента. */
+/**
+ * Кривые обучения: потеря, точность и норма градиента — тремя отдельными
+ * графиками, у каждого своя шкала. Наложенные на одном полотне кривые
+ * читались одинаково и сливались в одну.
+ */
 function drawTrainingCurves(ctx, panel, engine, M) {
   const C = tokens();
-  const x0 = panel.x + 40;
+  const x0 = panel.x + 56;
   const y0 = panel.y + CELL.titleH + CELL.headerH;
-  const w = panel.w - 86;
-  const h = panel.h - CELL.titleH - CELL.headerH - 16;
+  const w = panel.w - 80;
+  const h = panel.h - CELL.titleH - CELL.headerH - 6;
   const n = engine.histLoss.length;
-  ctx.strokeStyle = rgba(C.border, 1);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x0, y0 + h);
-  ctx.lineTo(x0 + w, y0 + h);
-  ctx.stroke();
   if (!n) {
-    text(ctx, M.statusNoData, x0 + w / 2, y0 + h / 2, rgbCss(C.textMuted), 11, "500", "center");
+    text(ctx, M.statusNoData, panel.x + panel.w / 2, y0 + h / 2, rgbCss(C.textMuted), 11, "500", "center");
     return;
   }
   const from = Math.max(0, n - 600);
-  const lo = Math.min(...engine.histLoss.slice(from));
-  const hi = Math.max(...engine.histLoss.slice(from), lo + 0.1);
-  const topLog = Math.log10(hi + 0.01);
-  const botLog = Math.log10(Math.max(1e-4, lo * 0.8));
-  const py = (v) => y0 + h * (1 - (Math.log10(Math.max(1e-4, v) + 0.01) - botLog) / Math.max(1e-6, topLog - botLog));
-  const px = (i) => x0 + (i / Math.max(1, n - 1)) * w;
-
-  const smooth = new Float64Array(n);
+  const smooth = [];
   let ema = engine.histLoss[from];
   for (let i = from; i < n; i++) {
     ema = i === from ? engine.histLoss[i] : ema * 0.85 + engine.histLoss[i] * 0.15;
-    smooth[i] = ema;
+    smooth.push(ema);
   }
-  const line = (values, color, width, toY) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
+  const bands = [
+    { title: M.legendLoss, color: rgba(C.crimson, 0.95), values: smooth, fixed: false },
+    { title: M.legendAcc, color: rgba(C.green, 0.9), values: engine.histAcc.slice(from), fixed: true },
+    { title: M.legendGrad, color: rgba(C.accentHover, 0.9), values: engine.histGrad.slice(from), fixed: false },
+  ];
+  const bandH = (h - (bands.length - 1) * 12) / bands.length;
+  bands.forEach((band, bi) => {
+    const top = y0 + bi * (bandH + 12);
+    const bottom = top + bandH;
+    ctx.strokeStyle = rgba(C.border, 1);
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let i = from; i < n; i++) {
-      const x = px(i);
-      const y = toY(values[i]);
-      if (i === from) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
+    ctx.moveTo(x0, top);
+    ctx.lineTo(x0, bottom);
+    ctx.lineTo(x0 + w, bottom);
     ctx.stroke();
-  };
-  line(engine.histLoss, rgba(C.crimson, 0.22), 1, py);
-  line(smooth, rgba(C.crimson, 0.95), 1.8, py);
-  if (engine.histGrad.length === n) {
-    const gHi = Math.max(1e-6, ...engine.histGrad.slice(from));
-    const gLo = Math.max(1e-8, Math.min(...engine.histGrad.slice(from)));
-    line(
-      engine.histGrad,
-      rgba(C.accentHover, 0.8),
-      1.2,
-      (v) => y0 + h * (1 - (Math.log10(Math.max(1e-8, v)) - Math.log10(gLo)) / Math.max(1e-6, Math.log10(gHi) - Math.log10(gLo))),
-    );
-  }
-  line(engine.histAcc, rgba(C.green, 0.85), 1.2, (v) => y0 + h * (1 - v));
-  text(ctx, hi.toFixed(2), x0 - 6, y0 + 4, rgbCss(C.textMuted), 9, "500", "right");
-  text(ctx, lo.toFixed(3), x0 - 6, y0 + h - 4, rgbCss(C.textMuted), 9, "500", "right");
-  text(ctx, M.legendLoss, x0 + 6, y0 + 7, rgba(C.crimson, 0.95), 9, "600");
-  text(ctx, M.legendGrad, x0 + 6, y0 + 19, rgba(C.accentHover, 0.9), 9, "600");
-  text(ctx, M.legendAcc, x0 + w + 6, y0 + 7, rgba(C.green, 0.9), 9, "600");
-  text(ctx, `${M.statusStep} ${n}`, x0 + w, y0 + h + 8, rgbCss(C.textMuted), 9, "400", "right");
+    text(ctx, band.title, panel.x + 4, top + bandH / 2, band.color, 9.5, "700");
+    const vals = band.values.filter((v) => Number.isFinite(v));
+    if (!vals.length) return;
+    const hi = band.fixed ? 1 : Math.max(...vals);
+    const lo = band.fixed ? 0 : Math.min(...vals);
+    const span = Math.max(1e-9, hi - lo);
+    const yOf = (v) => bottom - (Math.min(hi, Math.max(lo, v)) - lo) / span * bandH;
+    drawSeries(ctx, band.values, band.color, 1.6, x0, x0 + w, yOf);
+    text(ctx, hi.toPrecision(3), x0 - 6, top + 4, rgbCss(C.textMuted), 9, "500", "right");
+    text(ctx, lo.toPrecision(2), x0 - 6, bottom - 4, rgbCss(C.textMuted), 9, "500", "right");
+  });
+  text(ctx, `${M.statusStep} ${n}`, x0 + w, y0 + h + 6, rgbCss(C.textMuted), 9, "400", "right");
 }
 
 /**

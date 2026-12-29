@@ -119,19 +119,21 @@ html, body {
   font: 600 10px var(--nn-font);
   font-variant-numeric: tabular-nums;
 }
-.btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.btn-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .btn {
-  border: 0;
-  background: transparent;
+  flex: 1;
+  border: 1px solid var(--nn-border-strong);
+  background: var(--nn-surface);
   color: var(--nn-text-secondary);
-  padding: 2px 0;
+  border-radius: var(--nn-radius-sm);
+  padding: 5px 10px;
   font: 600 11px var(--nn-font);
   cursor: pointer;
-  border-bottom: 1.5px solid transparent;
+  transition: border-color var(--nn-transition), color var(--nn-transition);
 }
-.btn:hover { color: var(--nn-text); }
-.btn.primary { color: var(--nn-accent); }
-.btn.primary:hover { color: var(--nn-accent-hover); }
+.btn:hover { border-color: var(--nn-accent); color: var(--nn-text); }
+.btn.primary { border-color: var(--nn-accent); color: var(--nn-accent); background: var(--nn-surface); }
+.btn.primary:hover { background: var(--nn-accent-soft); color: var(--nn-accent-hover); }
 .checks { display: flex; flex-direction: column; gap: 4px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--nn-text-secondary); cursor: pointer; }
 .check input { accent-color: var(--nn-accent); margin: 0; }
