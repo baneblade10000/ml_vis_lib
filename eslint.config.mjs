@@ -49,6 +49,8 @@ export default tseslint.config(
         // transformer/engine.js and transformer/training.js double as CommonJS modules.
         module: "readonly",
         MutationObserver: "readonly",
+        // rnn/main.js копирует числа через буфер обмена.
+        navigator: "readonly",
         onmessage: "writable",
         performance: "readonly",
         postMessage: "readonly",

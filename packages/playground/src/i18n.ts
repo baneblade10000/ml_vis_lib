@@ -44,6 +44,10 @@ export type PlaygroundMessages = {
   vizAutoencoderPlaygroundDescription: string;
   vizGradientPlaygroundTitle: string;
   vizGradientPlaygroundDescription: string;
+  vizRnnPlaygroundTitle: string;
+  vizRnnPlaygroundDescription: string;
+  rnnActionOpen: string;
+  rnnActionSave: string;
   transformerConstructorTabTraining: string;
   transformerConstructorTabBuilder: string;
   transformerConstructorTabData: string;
@@ -127,6 +131,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizGradientPlaygroundTitle: "Gradient descent & optimizers",
     vizGradientPlaygroundDescription:
       "Gradient descent, Adagrad, RMSProp, Adadelta and Adam: trajectories on test functions and the rate of convergence.",
+    vizRnnPlaygroundTitle: "Recurrent networks: numbers and blocks",
+    vizRnnPlaygroundDescription:
+      "RNN, LSTM and GRU: state matrices, weight matrices, gates, backpropagation through time and the vanishing gradient.",
+    rnnActionOpen: "Open",
+    rnnActionSave: "Save",
     transformerConstructorTabTraining: "Training",
     transformerConstructorTabBuilder: "Builder",
     transformerConstructorTabData: "Data",
@@ -212,6 +221,11 @@ export const playgroundMessages: Record<Locale, PlaygroundMessages> = {
     vizGradientPlaygroundTitle: "Градиентные методы оптимизации",
     vizGradientPlaygroundDescription:
       "Градиентный спуск, Adagrad, RMSProp, Adadelta и Adam: траектории на тестовых функциях и скорость сходимости.",
+    vizRnnPlaygroundTitle: "Рекуррентные сети: числа и блоки",
+    vizRnnPlaygroundDescription:
+      "RNN, LSTM и GRU: матрицы состояния и весов, ворота, обратное распространение через время и исчезающий градиент.",
+    rnnActionOpen: "Открыть",
+    rnnActionSave: "Сохранить",
     transformerConstructorTabTraining: "Обучение",
     transformerConstructorTabBuilder: "Конструктор",
     transformerConstructorTabData: "Данные",
