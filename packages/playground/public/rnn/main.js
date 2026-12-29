@@ -407,7 +407,10 @@ function plainSummary(last, step) {
   return parts.join(" ");
 }
 
-/** Числа выбранного шага: векторы h и c, ворота, выход, метрики. */
+/**
+ * Инспектор: короткая сводка по выбранному шагу и объяснение. Векторы и
+ * таблицы не дублируются — их показывает холст.
+ */
 function paintNumbers() {
   const body = $("inspectorBody");
   const last = engine.last;
@@ -422,16 +425,21 @@ function paintNumbers() {
   const s = last.states[step];
   $("inspBadge").textContent = `${M.inspectorStep} ${step}`;
 
-  const section = (title) => {
-    const sec = document.createElement("div");
-    sec.className = "insp-section";
-    const h = document.createElement("h3");
-    h.textContent = title;
-    sec.append(h);
-    body.append(sec);
-    return sec;
-  };
-  const kv = (parent, key, value) => {
+  body.innerHTML = "";
+  const plain = document.createElement("div");
+  plain.className = "insp-section";
+  const title = document.createElement("h3");
+  title.textContent = M.summaryTitle;
+  plain.append(title);
+  const text = document.createElement("p");
+  text.className = "plain";
+  text.textContent = plainSummary(last, step);
+  plain.append(text);
+  body.append(plain);
+
+  const facts = document.createElement("div");
+  facts.className = "insp-section";
+  const kv = (key, value) => {
     const row = document.createElement("div");
     row.className = "kv";
     const a = document.createElement("span");
@@ -439,71 +447,15 @@ function paintNumbers() {
     const b = document.createElement("b");
     b.textContent = value;
     row.append(a, b);
-    parent.append(row);
+    facts.append(row);
   };
-  const vector = (parent, values, prefix) => {
-    const grid = document.createElement("div");
-    grid.className = "num-grid";
-    values.forEach((v, j) => {
-      const cell = document.createElement("div");
-      cell.className = "num-cell";
-      cell.textContent = fmt(v, 3);
-      const tag = document.createElement("span");
-      tag.textContent = `${prefix}${j}`;
-      cell.append(tag);
-      grid.append(cell);
-    });
-    parent.append(grid);
-  };
-
-  body.innerHTML = "";
-  const plain = section(M.summaryTitle);
-  const p = document.createElement("p");
-  p.className = "plain";
-  p.textContent = plainSummary(last, step);
-  plain.append(p);
-
-  const hSec = section(M.vectorH);
-  vector(hSec, s.h, "h");
-  const cSec = section(M.vectorC);
-  vector(cSec, s.c, "c");
-
-  const gSec = section(M.gates);
-  const gl = gateLabels(engine.config.cell, locale);
-  for (const [key, arr] of Object.entries(s.gates)) {
-    if (key === "c") continue;
-    let mean = 0;
-    for (let j = 0; j < arr.length; j++) mean += arr[j];
-    kv(gSec, gl[key] || key, fmt(mean / arr.length, 3));
-  }
-  kv(gSec, memoryChannelLabel(engine.config.cell, locale), fmt(Math.sqrt(s.c.reduce((a, v) => a + v * v, 0)), 3));
-
-  const oSec = section(M.output);
-  const vocab = last.sample.vocab;
-  const pairs = vocab
-    .map((sym, i) => ({ sym, p: s.probs[i], target: s.target === i }))
-    .sort((a, b) => b.p - a.p)
-    .slice(0, 8);
-  for (const item of pairs) {
-    const row = document.createElement("div");
-    row.className = "prob-row";
-    const name = document.createElement("span");
-    name.className = "prob-name";
-    name.textContent = item.target ? `● ${item.sym}` : item.sym;
-    const val = document.createElement("span");
-    val.className = "prob-val";
-    val.textContent = `${Math.round(item.p * 100)}%`;
-    row.append(name, val);
-    oSec.append(row);
-  }
-
-  const mSec = section(`${M.inspectorStep} ${step}`);
-  kv(mSec, M.summaryInput, last.sample.inputSymbols[step] ?? "—");
-  kv(mSec, M.metricTarget, last.sample.targetSymbols[step] ?? "—");
-  kv(mSec, M.metricLoss, fmt(s.loss, 4));
-  kv(mSec, M.metricDh, fmt(last.dhMag[step], 5));
-  kv(mSec, M.influence, fmt(last.influence[step], 3));
-  kv(mSec, M.bptt, last.bpttStart > 0 ? `${last.bpttStart}…${T - 1}` : `${T} (весь)`);
+  kv(M.summaryInput, last.sample.inputSymbols[step] ?? "—");
+  kv(M.metricTarget, last.sample.targetSymbols[step] ?? "—");
+  kv(M.metricLoss, fmt(s.loss, 4));
+  kv(M.metricDh, fmt(last.dhMag[step], 5));
+  kv(M.influence, fmt(last.influence[step], 3));
+  kv(M.bptt, last.bpttStart > 0 ? `${last.bpttStart}…${T - 1}` : `${T} (весь)`);
+  body.append(facts);
 }
 
 /** Объяснение: текст, формула и список всех объяснений. */

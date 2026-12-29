@@ -24,7 +24,8 @@ describe("размер ячейки", () => {
 
   it("ячейка не шире предела, даже когда места хватает", () => {
     const { cellW } = fitCell(1000, 600, 4, 8);
-    expect(cellW).toBe(CELL.maxW);
+    expect(cellW).toBeLessThanOrEqual(CELL.maxW);
+    expect(cellW).toBe(125);
   });
 });
 

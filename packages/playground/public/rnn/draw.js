@@ -6,7 +6,7 @@
 
 import { rgba, rgbCss, signedColor, tokens } from "./palette.js";
 import { buildPanels } from "./views.js";
-import { composePanels, hitPanel, cellRect, CELL } from "./layout.js";
+import { composePanels, hitPanel, cellRect, gridOffset, CELL } from "./layout.js";
 
 const FONT = '"Inter", system-ui, sans-serif';
 
@@ -68,14 +68,35 @@ function cellColor(C, kind, v, panel, r, c) {
   }
 }
 
+/**
+ * Число в ячейке: шрифт подбирается под ширину, формат — компактный.
+ * Числа не исчезают молча: если даже мелкий шрифт не помещается, показывается
+ * знак приблизительного равенства.
+ */
+function cellNumber(v, digits, cellW, cellH) {
+  if (typeof v === "string") return { text: v, size: Math.min(10, Math.max(7, cellH * 0.5)) };
+  if (!Number.isFinite(v)) return { text: "—", size: 9 };
+  const size = Math.max(6, Math.min(9.5, (cellW - 4) / 3.1, cellH - 5));
+  const candidates = [
+    v.toFixed(digits),
+    v.toPrecision(3),
+    v.toPrecision(2),
+    v.toExponential(1),
+  ];
+  for (const candidate of candidates) {
+    if (candidate.length * size * 0.56 <= cellW - 3) return { text: candidate, size };
+  }
+  return { text: "≈", size };
+}
+
 /** Таблица чисел внутри панели. */
 function drawPanelTable(ctx, panel, opts) {
   const C = tokens();
-  const gridX = panel.x + CELL.labelW;
+  const gridX = panel.x + CELL.labelW + gridOffset(panel);
   const gridY = panel.y + CELL.titleH + CELL.headerH;
   const cellW = panel.cellW;
   const cellH = panel.cellH;
-  const showDigits = opts.showNumbers !== false && cellW >= 26 && cellH >= 13;
+  const showDigits = opts.showNumbers !== false;
 
   // Подписи столбцов и строк — тонким текстом, без рамок.
   if (panel.colLabels) {
@@ -117,7 +138,10 @@ function drawPanelTable(ctx, panel, opts) {
         ctx.fillRect(cx, cy, Math.max(1, cellW - 1), Math.max(1, cellH - 1));
       }
       if (showDigits) {
-        text(ctx, fmt(v, panel.digits ?? 2), cx + cellW / 2, cy + cellH / 2, rgbCss(C.text), 9, "600", "center");
+        const shown = cellNumber(v, panel.digits ?? 2, cellW, cellH);
+        const align = panel.kind === "text" ? (panel.align ?? "left") : "center";
+        const tx = align === "left" ? cx + 5 : cx + cellW / 2;
+        text(ctx, shown.text, tx, cy + cellH / 2, rgbCss(C.text), shown.size, "600", align);
       }
     }
   }

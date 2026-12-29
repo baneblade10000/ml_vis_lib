@@ -1,10 +1,10 @@
 // ============================================================
 // views.js — содержание экрана: какие таблицы показывать в каждом виде
 // ============================================================
-// Здесь решается, что именно видно и как данные разложены по панелям.
-// Строки — это шаги времени, столбцы — нейроны, ворота или метрики:
-// так таблица читается как таблица, а не как растянутая полоса. Подписи
-// осей не нужны: строки подписаны шагами (t0, t1, …), столбцы — нейронами.
+// Правило: в одном виде нет двух панелей с одними и теми же числами.
+// Основная колонка несёт главные таблицы (состояние, ворота, веса, метрики),
+// боковая — то, чего в основной нет: символы и ответы, вероятности выхода,
+// кривые. Инспектор справа (в DOM) объясняет, а не повторяет таблицы.
 
 import { gateNames } from "./engine.js";
 
@@ -31,7 +31,7 @@ function outputPanel(last, step, M, side = "side") {
   };
 }
 
-/** Кривая влияния первого символа на состояние. */
+/** Кривая влияния первого символа на состояние. Забирает свободное место. */
 function influencePanel(last, M, side = "side") {
   return {
     id: "influence",
@@ -41,7 +41,7 @@ function influencePanel(last, M, side = "side") {
     side,
     rows: last.influence.length,
     cols: 1,
-    optional: true,
+    stretch: true,
   };
 }
 
@@ -55,6 +55,24 @@ function curvesPanel(engine, M, side = "side") {
     side,
     rows: 40,
     cols: 1,
+    stretch: true,
+  };
+}
+
+/** Текстовая подсказка: как читать текущий вид. */
+function notesPanel(lines, M, title) {
+  return {
+    id: "notes",
+    kind: "text",
+    title,
+    side: "side",
+    align: "left",
+    rows: lines.length,
+    cols: 1,
+    rowLabels: lines.map((_, i) => `${i + 1}`),
+    colLabels: [""],
+    get: (r) => lines[r],
+    mark: () => "plain",
   };
 }
 
@@ -197,20 +215,19 @@ export function buildPanels(mode, ctx) {
         side: "side",
         axis: "steps",
         rows: T,
-        cols: 3,
+        cols: 2,
         rowLabels: stepLab,
-        colLabels: ["‖c‖", "среднее", "влияние"],
+        colLabels: ["‖c‖", "среднее"],
         get: (r, c) => {
           const cc = states[r].c;
-          let sum = 0;
-          for (let j = 0; j < cc.length; j++) sum += cc[j];
           if (c === 0) {
             let s = 0;
             for (let j = 0; j < cc.length; j++) s += cc[j] * cc[j];
             return Math.sqrt(s);
           }
-          if (c === 1) return sum / cc.length;
-          return last.influence[r];
+          let sum = 0;
+          for (let j = 0; j < cc.length; j++) sum += cc[j];
+          return sum / cc.length;
         },
         color: "signed",
         digits: 3,
@@ -244,21 +261,6 @@ export function buildPanels(mode, ctx) {
         optional: g > 0,
       });
     }
-    const bias = engine.matrix("bh");
-    panels.push({
-      id: "bias",
-      kind: "matrix",
-      title: M.panelBias,
-      side: "main",
-      rows: H,
-      cols: G,
-      rowLabels: Array.from({ length: H }, (_, j) => `h${j}`),
-      colLabels: gates,
-      get: (r, c) => bias.data[c * H + r],
-      color: "signed",
-      digits: 3,
-      optional: true,
-    });
     const out = engine.matrix("Why");
     panels.push({
       id: "outw",
@@ -273,21 +275,42 @@ export function buildPanels(mode, ctx) {
       color: "signed",
       digits: 2,
     });
-    const outBias = engine.matrix("by");
-    panels.push({
-      id: "outb",
-      kind: "matrix",
-      title: M.panelOutB,
-      side: "side",
-      rows: outBias.rows,
-      cols: 1,
-      rowLabels: Array.from({ length: outBias.rows }, (_, j) => `y${j}`),
-      colLabels: ["b"],
-      get: (r) => outBias.data[r],
-      color: "signed",
-      digits: 3,
-      optional: true,
-    });
+    if (recurrent) {
+      const bias = engine.matrix("bh");
+      panels.push({
+        id: "bias",
+        kind: "matrix",
+        title: M.panelBias,
+        side: "side",
+        rows: H,
+        cols: G,
+        rowLabels: Array.from({ length: H }, (_, j) => `h${j}`),
+        colLabels: gates,
+        get: (r, c) => bias.data[c * H + r],
+        color: "signed",
+        digits: 3,
+      });
+    }
+    panels.push(
+      notesPanel(
+        [
+          "строка — скрытый нейрон",
+          recurrent
+            ? "столбец — предыдущий нейрон"
+            : "столбец — символ на входе",
+          `блоки строк — ворота: ${gates.join(", ")}`,
+          "знак веса — знак влияния",
+          "большой вес — сильная связь",
+          "цвет: синий — минус, голубой — плюс",
+          "у W_hh диагональ — продолжение",
+          "собственного состояния нейрона",
+          "смещения b — постоянные добавки",
+          "смещение забывания держит память",
+        ],
+        M,
+        M.panelHowToRead,
+      ),
+    );
     return panels;
   }
 
@@ -323,8 +346,8 @@ export function buildPanels(mode, ctx) {
         color: (r, c, v) => (c === 0 ? "loss" : "signed"),
         digits: 3,
       },
-      curvesPanel(engine, M, "side"),
       outputPanel(last, step, M),
+      curvesPanel(engine, M),
     ];
   }
 
@@ -380,6 +403,7 @@ export function buildPanels(mode, ctx) {
       digits: 3,
     });
     panels.push(outputPanel(last, step, M));
+    panels.push(influencePanel(last, M));
     return panels;
   }
 
